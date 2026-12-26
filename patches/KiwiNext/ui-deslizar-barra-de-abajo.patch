@@ -1,0 +1,183 @@
+description: Kiwi NXT - interruptor "Deslizar la barra para cambiar de pestana" en Ajustes > Apariencia > Botones de la barra inferior, apagado de fabrica. Deslizar un dedo hacia un lado sobre la barra de abajo cambia a la pestana de junto, con el mismo gesto y la misma animacion que Chromium ya tiene en la barra de direcciones. Un toque normal en los botones sigue funcionando igual
+author: Kiwi NXT
+
+---
+--- a/chrome/android/java/res/xml/kiwi_bar_buttons_preferences.xml
++++ b/chrome/android/java/res/xml/kiwi_bar_buttons_preferences.xml
+@@ -21,5 +21,10 @@
+         android:title="@string/kiwi_bar_button_extra_title"
+         android:dialogTitle="@string/kiwi_bar_button_extra_title"
+         android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_bar_swipe"
++        android:title="@string/kiwi_bar_swipe_title"
++        android:summary="@string/kiwi_bar_swipe_summary"
++        android:persistent="false" />
+ 
+ </PreferenceScreen>
+--- a/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/KiwiBarButtonsSettingsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/KiwiBarButtonsSettingsFragment.java
+@@ -28,6 +28,7 @@
+     private static final String PREF_HOME = "kiwi_bar_button_home";
+     private static final String PREF_NEW_TAB = "kiwi_bar_button_new_tab";
+     private static final String PREF_EXTRA = "kiwi_bar_button_extra";
++    private static final String PREF_SWIPE = "kiwi_bar_swipe";
+ 
+     private static final int[] EXTRA_BUTTONS = {
+         BarButton.NONE,
+@@ -50,6 +51,7 @@
+         initSwitch(PREF_HOME, ChromePreferenceKeys.KIWI_BAR_BUTTON_HOME);
+         initSwitch(PREF_NEW_TAB, ChromePreferenceKeys.KIWI_BAR_BUTTON_NEW_TAB);
+         initExtraButton();
++        initSwitch(PREF_SWIPE, ChromePreferenceKeys.KIWI_BAR_SWIPE);
+     }
+ 
+     private void initSwitch(String preferenceKey, String storageKey) {
+--- a/chrome/android/java/src/org/chromium/chrome/browser/bottombar/BottomBarContainerCoordinator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/bottombar/BottomBarContainerCoordinator.java
+@@ -26,6 +26,7 @@
+ import org.chromium.chrome.browser.browser_controls.BottomControlsStacker.LayerScrollBehavior;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsStateProvider.ControlsPosition;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsVisibilityManager;
++import org.chromium.chrome.browser.compositor.layouts.LayoutManagerChrome;
+ import org.chromium.chrome.browser.layouts.LayoutStateProvider;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tab.Tab;
+@@ -38,6 +39,7 @@
+ import org.chromium.chrome.browser.ui.bottombar.BottomBarConfigUtils;
+ import org.chromium.chrome.browser.ui.bottombar.BottomBarCoordinator;
+ import org.chromium.chrome.browser.ui.bottombar.BottomBarMediator;
++import org.chromium.chrome.browser.ui.bottombar.BottomBarView;
+ import org.chromium.components.browser_ui.widget.gesture.BackPressHandler;
+ import org.chromium.components.browser_ui.widget.scrim.ScrimManager;
+ 
+@@ -155,6 +157,12 @@
+                         scrimManager,
+                         controlContainer,
+                         bottomAppBarContainer);
++        if (layoutStateProvider instanceof LayoutManagerChrome layoutManager
++                && mBottomBarCoordinator.getView() instanceof BottomBarView bottomBarView) {
++            bottomBarView.setSwipeHandler(
++                    layoutManager.createToolbarSwipeHandler(
++                            /* supportsSwipeToShowTabSwitcher= */ false));
++        }
+         if (BottomBarConfigUtils.shouldIncludeAppMenuButton()
+                 && BottomBarConfigUtils.shouldShowAppMenuUpdateBadge()) {
+             mAppMenuUpdateBadgeController =
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -535,6 +535,7 @@
+     public static final String KIWI_BAR_BUTTON_EXTRA = "Chrome.Kiwi.BarButtonExtra";
+     public static final String KIWI_BAR_BUTTON_HOME = "Chrome.Kiwi.BarButtonHome";
+     public static final String KIWI_BAR_BUTTON_NEW_TAB = "Chrome.Kiwi.BarButtonNewTab";
++    public static final String KIWI_BAR_SWIPE = "Chrome.Kiwi.BarSwipe";
+     public static final String KIWI_CLEAN_LINKS = "Chrome.Kiwi.CleanLinks";
+     public static final String KIWI_CLEAR_ON_EXIT = "Chrome.Kiwi.ClearOnExit";
+     public static final String KIWI_DOWNLOAD_APP = "Chrome.Kiwi.DownloadApp";
+@@ -1335,6 +1336,7 @@
+                 KIWI_BAR_BUTTON_EXTRA,
+                 KIWI_BAR_BUTTON_HOME,
+                 KIWI_BAR_BUTTON_NEW_TAB,
++                KIWI_BAR_SWIPE,
+                 KIWI_CLEAN_LINKS,
+                 KIWI_CLEAR_ON_EXIT,
+                 KIWI_DOWNLOAD_APP,
+--- a/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarView.java
++++ b/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarView.java
+@@ -24,8 +24,12 @@
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
+ import org.chromium.chrome.browser.ui.actions.ActionId;
+ import org.chromium.chrome.browser.ui.theme.BrandedColorScheme;
++import org.chromium.components.browser_ui.widget.gesture.SwipeGestureListener;
++import org.chromium.components.browser_ui.widget.gesture.SwipeGestureListener.SwipeHandler;
+ import org.chromium.ui.util.ValueUtils;
+ 
+ /** Custom view for the bottom bar. */
+@@ -57,14 +61,46 @@
+     private @Px int mNewTabPaddingBottom;
+     private float mDisabledAlpha;
+     private boolean mRemoveTopPadding;
++    // Kiwi NXT: changes tabs when the user slides a finger along the bar.
++    private @Nullable SwipeGestureListener mSwipeGestureListener;
+ 
+     public BottomBarView(Context context, @Nullable AttributeSet attributeSet) {
+         super(context, attributeSet);
+     }
+ 
++    /**
++     * Kiwi NXT: sliding a finger sideways along the bar will do the same as in the address bar, if
++     * the user turned it on.
++     */
++    public void setSwipeHandler(SwipeHandler handler) {
++        mSwipeGestureListener =
++                new SwipeGestureListener(getContext(), handler) {
++                    @Override
++                    public boolean shouldRecognizeSwipe(MotionEvent e1, MotionEvent e2) {
++                        float movedX = Math.abs(e2.getRawX() - e1.getRawX());
++                        float movedY = Math.abs(e2.getRawY() - e1.getRawY());
++                        return movedX > movedY
++                                && KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_BAR_SWIPE);
++                    }
++                };
++    }
++
++    @Override
++    public boolean onInterceptTouchEvent(MotionEvent event) {
++        return mSwipeGestureListener != null && mSwipeGestureListener.onTouchEvent(event);
++    }
++
+     @Override
+     @SuppressLint("ClickableViewAccessibility")
+     public boolean onTouchEvent(MotionEvent event) {
++        // Kiwi NXT: onInterceptTouchEvent() already saw how the gesture started.
++        if (mSwipeGestureListener != null
++                && event.getActionMasked() != MotionEvent.ACTION_DOWN
++                && mSwipeGestureListener.onTouchEvent(event)) {
++            cancelLongPress();
++            setPressed(false);
++            return true;
++        }
+         // Runs the standard long-press for the long-press menu, which is set with
+         // setOnLongClickListener() like on the top toolbar. That only makes the bar
+         // long-clickable. It has no content description, so TalkBack keeps focusing the
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1047,6 +1047,12 @@
+       <message name="IDS_KIWI_BAR_BUTTON_EXTRA_NONE" desc="Option of the list to choose a button to add to the bottom bar: do not add any.">
+         No extra button
+       </message>
++      <message name="IDS_KIWI_BAR_SWIPE_TITLE" desc="Title of the switch that lets the user change tabs by sliding a finger along the bottom bar.">
++        Slide the bar to change tabs
++      </message>
++      <message name="IDS_KIWI_BAR_SWIPE_SUMMARY" desc="Summary of the switch that lets the user change tabs by sliding a finger along the bottom bar.">
++        Slide a finger sideways along the bottom bar to go to the tab next to this one. The address bar already does it.
++      </message>
+       <message name="IDS_KIWI_KEEP_BAR_TEXT_TITLE" desc="Title of the switch that keeps the page address in the address bar when tapping it.">
+         Keep the address when you tap the bar
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>
++<translation id="4547480295125093476">Deslizar la barra para cambiar de pestaña</translation>
+ <translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>
+ <translation id="7235058238857077483">Limpiar los enlaces que copias o compartes</translation>
+ <translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>
++<translation id="4547480295125093476">Deslizar la barra para cambiar de pestaña</translation>
+ <translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>
+ <translation id="7235058238857077483">Limpiar los enlaces que copias o compartes</translation>
+ <translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>

@@ -1,0 +1,635 @@
+description: Kiwi NXT - interruptor "Menu desde abajo" en Ajustes > Apariencia, apagado de fabrica. En telefonos, el menu de los tres puntos sube desde la parte de abajo de la pantalla: abre hasta un 60 %, crece al deslizar hacia arriba y se cierra al deslizar hacia abajo o al tocar la pagina. Es el mismo menu, con las mismas opciones. En telefonos de poca memoria sale sin animacion. Adaptado de BareMenuSheet, de Bare Browser (https://github.com/BareBrowser/bare-browser), licencia BSD de 3 clausulas, Copyright (c) 2026, Bare contributors
+author: Kiwi NXT
+
+---
+--- a/chrome/android/java/res/xml/appearance_preferences.xml
++++ b/chrome/android/java/res/xml/appearance_preferences.xml
+@@ -80,6 +80,12 @@
+         android:summary="@string/kiwi_menu_extensions_first_summary" />
+ 
+     <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_menu_sheet"
++        android:order="8"
++        android:title="@string/kiwi_menu_sheet_title"
++        android:summary="@string/kiwi_menu_sheet_summary" />
++
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
+         android:key="kiwi_bar_always_visible"
+         android:order="9"
+         android:title="@string/kiwi_bar_always_visible_title"
+--- a/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragment.java
+@@ -69,6 +69,7 @@
+ 
+     // Kiwi NXT: own switches.
+     private static final String PREF_KIWI_MENU_EXTENSIONS_FIRST = "kiwi_menu_extensions_first";
++    private static final String PREF_KIWI_MENU_SHEET = "kiwi_menu_sheet";
+     private static final String PREF_KIWI_BAR_ALWAYS_VISIBLE = "kiwi_bar_always_visible";
+     private static final String PREF_KIWI_BAR_BUTTONS = "kiwi_bar_buttons";
+     private static final String PREF_KIWI_READING_PILL = "kiwi_reading_pill";
+@@ -111,6 +112,7 @@
+         initTabPositionPref();
+         initKiwiSwitch(
+                 PREF_KIWI_MENU_EXTENSIONS_FIRST, ChromePreferenceKeys.KIWI_MENU_EXTENSIONS_FIRST);
++        initKiwiSwitch(PREF_KIWI_MENU_SHEET, ChromePreferenceKeys.KIWI_MENU_SHEET);
+         initKiwiSwitch(PREF_KIWI_BAR_ALWAYS_VISIBLE, ChromePreferenceKeys.KIWI_BAR_ALWAYS_VISIBLE);
+         initKiwiSwitch(PREF_KIWI_READING_PILL, ChromePreferenceKeys.KIWI_READING_PILL);
+         initKiwiSwitch(PREF_KIWI_KEEP_BAR_TEXT, ChromePreferenceKeys.KIWI_KEEP_BAR_TEXT);
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -545,6 +545,7 @@
+     public static final String KIWI_FRAME_LIMIT = "Chrome.Kiwi.FrameLimit";
+     public static final String KIWI_KEEP_BAR_TEXT = "Chrome.Kiwi.KeepBarText";
+     public static final String KIWI_MENU_EXTENSIONS_FIRST = "Chrome.Kiwi.MenuExtensionsFirst";
++    public static final String KIWI_MENU_SHEET = "Chrome.Kiwi.MenuSheet";
+     public static final String KIWI_NIGHT_CONTRAST = "Chrome.Kiwi.NightContrast";
+     public static final String KIWI_NIGHT_GRAYSCALE = "Chrome.Kiwi.NightGrayscale";
+     public static final String KIWI_NIGHT_PHOTO_BRIGHTNESS = "Chrome.Kiwi.NightPhotoBrightness";
+@@ -1346,6 +1347,7 @@
+                 KIWI_FRAME_LIMIT,
+                 KIWI_KEEP_BAR_TEXT,
+                 KIWI_MENU_EXTENSIONS_FIRST,
++                KIWI_MENU_SHEET,
+                 KIWI_NIGHT_CONTRAST,
+                 KIWI_NIGHT_GRAYSCALE,
+                 KIWI_NIGHT_PHOTO_BRIGHTNESS,
+--- a/chrome/browser/ui/android/appmenu/internal/BUILD.gn
++++ b/chrome/browser/ui/android/appmenu/internal/BUILD.gn
+@@ -21,6 +21,7 @@
+     "java/src/org/chromium/chrome/browser/ui/appmenu/AppMenuItemIcon.java",
+     "java/src/org/chromium/chrome/browser/ui/appmenu/AppMenuItemViewBinder.java",
+     "java/src/org/chromium/chrome/browser/ui/appmenu/DividerLineMenuItemViewBinder.java",
++    "java/src/org/chromium/chrome/browser/ui/appmenu/KiwiMenuSheet.java",
+   ]
+ 
+   deps = [
+@@ -28,6 +29,7 @@
+     "//base:base_java",
+     "//chrome/browser/android/lifecycle:java",
+     "//chrome/browser/browser_controls/android:java",
++    "//chrome/browser/preferences:java",
+     "//chrome/browser/ui/android/actions:java",
+     "//chrome/browser/ui/android/appmenu:java",
+     "//chrome/browser/ui/android/theme:java",
+@@ -39,6 +41,7 @@
+     "//third_party/androidx:androidx_appcompat_appcompat_java",
+     "//third_party/androidx:androidx_appcompat_appcompat_resources_java",
+     "//third_party/androidx:androidx_core_core_java",
++    "//ui/accessibility:ax_base_java",
+     "//ui/android:ui_java",
+   ]
+   resources_package = "org.chromium.chrome.browser.ui.appmenu.internal"
+--- a/chrome/browser/ui/android/appmenu/internal/java/src/org/chromium/chrome/browser/ui/appmenu/AppMenu.java
++++ b/chrome/browser/ui/android/appmenu/internal/java/src/org/chromium/chrome/browser/ui/appmenu/AppMenu.java
+@@ -300,6 +300,8 @@
+     private final HierarchicalMenuController<AppMenuPopup> mHierarchicalMenuController;
+     private @Nullable ValueAnimator mHeightAnimator;
+     private boolean mShouldHideShortcutHints;
++    // Kiwi NXT: only while the menu is open, and if the user chose to see it at the bottom.
++    private @Nullable KiwiMenuSheet mKiwiSheet;
+ 
+     /**
+      * Creates and sets up the App Menu.
+@@ -398,6 +400,7 @@
+                     mMenuItemEnterAnimator = null;
+                     mHeightAnimator = null;
+                     mMenuSpec = null;
++                    mKiwiSheet = null;
+                 });
+ 
+         // Some OEMs don't actually let us change the background... but they still return the
+@@ -472,6 +475,10 @@
+             }
+         }
+ 
++        // Kiwi NXT: a menu opened with a hardware button keeps its usual place.
++        boolean isKiwiSheet = !isByPermanentButton && KiwiMenuSheet.isEnabled(context);
++        if (isKiwiSheet) menuWidth = KiwiMenuSheet.getWidth(context, visibleDisplayFrame);
++
+         int popupWidth = menuWidth + bgPadding.left + bgPadding.right;
+ 
+         popup.setWidth(popupWidth);
+@@ -576,6 +583,26 @@
+                         anchorView.getRootView().getLayoutDirection(),
+                         mPositionBelowAnchor);
+         popup.setContentView(contentView);
++        if (isKiwiSheet) {
++            mKiwiSheet =
++                    new KiwiMenuSheet(
++                            context,
++                            contentView,
++                            mListView,
++                            visibleDisplayFrame,
++                            getKiwiSheetContentHeight(),
++                            this::dismiss);
++            popup.setContentView(mKiwiSheet.getView());
++            popup.setWidth(visibleDisplayFrame.width());
++            popup.setHeight(visibleDisplayFrame.height());
++            popup.setAnimationStyle(
++                    SysUtils.isLowEndDevice() ? 0 : R.style.PopupWindowAnimFade);
++            // The place of a popup counts from the corner of its parent, which in split screen is
++            // not the corner of the screen.
++            anchorView.getRootView().getLocationOnScreen(mTempLocation);
++            popupPosition[0] = Math.max(0, visibleDisplayFrame.left - mTempLocation[0]);
++            popupPosition[1] = Math.max(0, visibleDisplayFrame.top - mTempLocation[1]);
++        }
+ 
+         mHierarchicalMenuController.setupFlyoutController(
+                 /* flyoutHandler= */ flyoutHandler,
+@@ -590,6 +617,7 @@
+                 contentView, this::dismiss);
+ 
+         showPopup(anchorView, popupPosition);
++        if (mKiwiSheet != null && popup.isShowing()) mKiwiSheet.open();
+ 
+         mSelectedItemBeforeDismiss = false;
+         mMenuShownTimeMs = SystemClock.elapsedRealtime();
+@@ -907,6 +935,11 @@
+      * animation.
+      */
+     public void updateMenuHeightWithAnimation() {
++        if (mKiwiSheet != null) {
++            mKiwiSheet.onItemsChanged(getKiwiSheetContentHeight());
++            return;
++        }
++
+         if (mHeightAnimator != null && mHeightAnimator.isRunning()) {
+             mHeightAnimator.cancel();
+         }
+@@ -928,6 +961,17 @@
+         mHeightAnimator.start();
+     }
+ 
++    /** Kiwi NXT: what the menu needs to show all of its items, even if they do not fit. */
++    private int getKiwiSheetContentHeight() {
++        assert mAdapter != null && mMenuSpec != null;
++        int height =
++                mMenuSpec.headerHeight + mMenuSpec.footerHeight + mMenuSpec.padding.bottom;
++        for (int i = 0; i < mAdapter.getCount(); i++) {
++            height += mInitialSizingHelper.getInitialHeightForView(i);
++        }
++        return height;
++    }
++
+     private int calculateMenuHeight() {
+         assert mAdapter != null;
+ 
+--- /dev/null
++++ b/chrome/browser/ui/android/appmenu/internal/java/src/org/chromium/chrome/browser/ui/appmenu/KiwiMenuSheet.java
+@@ -0,0 +1,419 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// Adapted from BareMenuSheet.java, of Bare Browser
++// (https://github.com/BareBrowser/bare-browser):
++//
++// BSD 3-Clause License
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++package org.chromium.chrome.browser.ui.appmenu;
++
++import android.animation.Animator;
++import android.animation.AnimatorListenerAdapter;
++import android.animation.ValueAnimator;
++import android.annotation.SuppressLint;
++import android.content.Context;
++import android.graphics.Rect;
++import android.graphics.drawable.GradientDrawable;
++import android.view.Gravity;
++import android.view.KeyEvent;
++import android.view.MotionEvent;
++import android.view.VelocityTracker;
++import android.view.View;
++import android.view.ViewConfiguration;
++import android.view.ViewGroup;
++import android.view.WindowManager;
++import android.view.animation.Interpolator;
++import android.widget.FrameLayout;
++import android.widget.LinearLayout;
++import android.widget.ListView;
++
++import org.chromium.base.SysUtils;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.ui.appmenu.internal.R;
++import org.chromium.components.browser_ui.styles.SemanticColorUtils;
++import org.chromium.ui.accessibility.AccessibilityState;
++import org.chromium.ui.base.ViewUtils;
++import org.chromium.ui.interpolators.Interpolators;
++
++/**
++ * Kiwi NXT: the menu as a sheet that comes up from the bottom of the screen. It opens part of the
++ * way if it is long, grows when the user slides up and closes when they slide down. It only moves
++ * the menu: its items and what they do are the same ones.
++ */
++@NullMarked
++class KiwiMenuSheet {
++    // How much of the screen it covers at most, and when it opens.
++    private static final float MAX_HEIGHT = 0.92f;
++    private static final float OPEN_HEIGHT = 0.6f;
++    // Better to open it whole than to leave out one or two rows.
++    private static final float WHOLE_HEIGHT = 0.7f;
++
++    private static final int MAX_WIDTH_DP = 560;
++    private static final int TABLET_WIDTH_DP = 600;
++    private static final int CORNER_DP = 24;
++    private static final int HANDLE_WIDTH_DP = 38;
++    private static final int HANDLE_HEIGHT_DP = 4;
++    private static final int HANDLE_MARGIN_DP = 10;
++    // The handle and its margins.
++    private static final int HANDLE_SPACE_DP = HANDLE_HEIGHT_DP + 2 * HANDLE_MARGIN_DP;
++    private static final int HANDLE_ALPHA = 110;
++    private static final int CLOSE_DRAG_DP = 48;
++    private static final int FLING_DP_PER_SECOND = 900;
++    private static final float DIM = 0.4f;
++    private static final long OPEN_MS = 300;
++    private static final long CLOSE_MS = 220;
++
++    private final Context mContext;
++    private final View mContent;
++    private final ListView mList;
++    private final int mScreenHeight;
++    private final Runnable mDismiss;
++    private final Frame mFrame;
++    private int mHeight;
++    // How far below its top position the sheet stays when it opens. 0 if it opens whole.
++    private int mOpenY;
++    private @Nullable ValueAnimator mAnimator;
++    private boolean mClosing;
++
++    /** Whether the menu has to be shown in a sheet. */
++    static boolean isEnabled(Context context) {
++        return KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_MENU_SHEET)
++                && context.getResources().getConfiguration().smallestScreenWidthDp
++                        < TABLET_WIDTH_DP;
++    }
++
++    /** The width that the menu has to have, in px. */
++    static int getWidth(Context context, Rect screen) {
++        return Math.min(screen.width(), ViewUtils.dpToPx(context, MAX_WIDTH_DP));
++    }
++
++    /**
++     * @param context The context of the menu, with its theme.
++     * @param content The menu. This class changes its background and moves it.
++     * @param list The list with the items, inside of {@code content}.
++     * @param screen The part of the screen where the menu can be.
++     * @param contentHeight What the menu needs to show all of its items, in px.
++     * @param dismiss Closes the menu.
++     */
++    KiwiMenuSheet(
++            Context context,
++            View content,
++            ListView list,
++            Rect screen,
++            int contentHeight,
++            Runnable dismiss) {
++        mContext = context;
++        mContent = content;
++        mList = list;
++        mScreenHeight = screen.height();
++        mDismiss = dismiss;
++        mFrame = new Frame(context);
++        dress();
++        measure(contentHeight);
++        mFrame.addView(
++                content,
++                new FrameLayout.LayoutParams(
++                        getWidth(context, screen),
++                        mHeight,
++                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
++        content.setTranslationY(mHeight);
++    }
++
++    /** The view for the window of the menu, which has to cover the whole {@code screen}. */
++    View getView() {
++        return mFrame;
++    }
++
++    /** Shows the sheet. Must be called when its window is already on the screen. */
++    void open() {
++        dimPage();
++        if (SysUtils.isLowEndDevice()) {
++            mContent.setTranslationY(mOpenY);
++        } else {
++            // The first frame has to be drawn before it moves.
++            mFrame.post(() -> settle(mOpenY));
++        }
++    }
++
++    /** The menu has other items now, because the user opened or closed a submenu. */
++    void onItemsChanged(int contentHeight) {
++        int visibleBefore = Math.round(mHeight - mContent.getTranslationY());
++        measure(contentHeight);
++        ViewGroup.LayoutParams params = mContent.getLayoutParams();
++        params.height = mHeight;
++        mContent.setLayoutParams(params);
++        mContent.setTranslationY(Math.max(0, mHeight - visibleBefore));
++        settle(mOpenY);
++    }
++
++    private void measure(int contentHeight) {
++        int wanted = contentHeight + ViewUtils.dpToPx(mContext, HANDLE_SPACE_DP);
++        mHeight = Math.min(wanted, Math.round(mScreenHeight * MAX_HEIGHT));
++        // Someone who uses a screen reader can not see that there is more below.
++        boolean opensWhole =
++                mHeight <= mScreenHeight * WHOLE_HEIGHT
++                        || AccessibilityState.isTouchExplorationEnabled();
++        mOpenY = opensWhole ? 0 : mHeight - Math.round(mScreenHeight * OPEN_HEIGHT);
++    }
++
++    /** Round corners and a handle at the top, and no border or shadow. */
++    private void dress() {
++        mContent.setBackground(null);
++        mContent.setPadding(0, 0, 0, 0);
++
++        LinearLayout column = mContent.findViewById(R.id.app_menu_content_container);
++        float corner = ViewUtils.dpToPx(mContext, CORNER_DP);
++        GradientDrawable shape = new GradientDrawable();
++        shape.setColor(SemanticColorUtils.getMenuBgColor(mContext));
++        shape.setCornerRadii(new float[] {corner, corner, corner, corner, 0, 0, 0, 0});
++        column.setBackground(shape);
++        column.setPadding(0, 0, 0, column.getPaddingBottom());
++
++        GradientDrawable bar = new GradientDrawable();
++        bar.setColor(SemanticColorUtils.getDefaultIconColor(mContext));
++        bar.setCornerRadius(ViewUtils.dpToPx(mContext, HANDLE_HEIGHT_DP) / 2f);
++        bar.setAlpha(HANDLE_ALPHA);
++        View handle = new View(mContext);
++        handle.setBackground(bar);
++        LinearLayout.LayoutParams params =
++                new LinearLayout.LayoutParams(
++                        ViewUtils.dpToPx(mContext, HANDLE_WIDTH_DP),
++                        ViewUtils.dpToPx(mContext, HANDLE_HEIGHT_DP));
++        params.gravity = Gravity.CENTER_HORIZONTAL;
++        params.topMargin = ViewUtils.dpToPx(mContext, HANDLE_MARGIN_DP);
++        params.bottomMargin = params.topMargin;
++        column.addView(handle, 0, params);
++    }
++
++    /** Lets Android darken everything behind the menu, which includes the system bars. */
++    private void dimPage() {
++        View root = mFrame.getRootView();
++        if (!(root.getLayoutParams() instanceof WindowManager.LayoutParams params)) return;
++        params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
++        params.dimAmount = DIM;
++        WindowManager windowManager =
++                (WindowManager) mContext.getSystemService(Context.WINDOW_SERVICE);
++        windowManager.updateViewLayout(root, params);
++    }
++
++    private void settle(int y) {
++        animateTo(y, OPEN_MS, Interpolators.EMPHASIZED_DECELERATE, null);
++    }
++
++    private void close() {
++        if (mClosing) return;
++        mClosing = true;
++        if (SysUtils.isLowEndDevice()) {
++            mDismiss.run();
++        } else {
++            animateTo(mHeight, CLOSE_MS, Interpolators.EMPHASIZED_ACCELERATE, mDismiss);
++        }
++    }
++
++    private void animateTo(
++            int y, long duration, Interpolator interpolator, @Nullable Runnable whenDone) {
++        stop();
++        ValueAnimator animator = ValueAnimator.ofFloat(mContent.getTranslationY(), y);
++        animator.setDuration(duration);
++        animator.setInterpolator(interpolator);
++        animator.addUpdateListener(a -> mContent.setTranslationY((float) a.getAnimatedValue()));
++        if (whenDone != null) {
++            animator.addListener(
++                    new AnimatorListenerAdapter() {
++                        @Override
++                        public void onAnimationEnd(Animator animation) {
++                            whenDone.run();
++                        }
++                    });
++        }
++        mAnimator = animator;
++        animator.start();
++    }
++
++    private void stop() {
++        if (mAnimator != null) mAnimator.cancel();
++        mAnimator = null;
++    }
++
++    /** Where the sheet goes when the finger leaves it. */
++    private void release(float startY, float velocity) {
++        float moved = mContent.getTranslationY() - startY;
++        float fling = ViewUtils.dpToPx(mContext, FLING_DP_PER_SECOND);
++        float closeDrag = ViewUtils.dpToPx(mContext, CLOSE_DRAG_DP);
++        if (velocity > fling || (velocity >= -fling && moved > closeDrag)) {
++            close();
++        } else if (velocity < -fling || moved < -closeDrag) {
++            settle(0);
++        } else {
++            settle(startY < mOpenY / 2f ? 0 : mOpenY);
++        }
++    }
++
++    /**
++     * Holds the menu, and takes a gesture from the list when it has to move the sheet: up while the
++     * sheet can still grow, down while the list is at its top, and any on the handle. A tap above
++     * the sheet closes it.
++     */
++    private class Frame extends FrameLayout {
++        private final int mTouchSlop;
++        private @Nullable VelocityTracker mVelocity;
++        private float mDownY;
++        private float mStartY;
++        private boolean mDragging;
++        private boolean mStartedOutside;
++
++        Frame(Context context) {
++            super(context);
++            mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
++        }
++
++        @Override
++        public boolean onInterceptTouchEvent(MotionEvent event) {
++            if (mClosing) return true;
++            track(event);
++            switch (event.getActionMasked()) {
++                case MotionEvent.ACTION_DOWN:
++                    stop();
++                    mDragging = false;
++                    start(event);
++                    float top = mContent.getTop() + mContent.getTranslationY();
++                    mStartedOutside =
++                            mDownY < top
++                                    || event.getX() < mContent.getLeft()
++                                    || event.getX() > mContent.getRight();
++                    return mStartedOutside
++                            || mDownY < top + ViewUtils.dpToPx(mContext, HANDLE_SPACE_DP);
++                case MotionEvent.ACTION_MOVE:
++                    float moved = event.getY() - mDownY;
++                    if (Math.abs(moved) <= mTouchSlop) return false;
++                    boolean canGrow = mStartY > 0;
++                    boolean isListAtTop = !mList.canScrollVertically(-1);
++                    if (moved < 0 ? !canGrow : !isListAtTop) return false;
++                    mDragging = true;
++                    start(event);
++                    return true;
++                case MotionEvent.ACTION_UP:
++                case MotionEvent.ACTION_CANCEL:
++                    // The finger stopped the sheet on its way, and then did not move it.
++                    settleIfStopped();
++                    forgetVelocity();
++                    return false;
++                default:
++                    return false;
++            }
++        }
++
++        @Override
++        @SuppressLint("ClickableViewAccessibility")
++        public boolean onTouchEvent(MotionEvent event) {
++            if (mClosing) return true;
++            track(event);
++            switch (event.getActionMasked()) {
++                case MotionEvent.ACTION_MOVE:
++                    if (!mDragging
++                            && !mStartedOutside
++                            && Math.abs(event.getY() - mDownY) > mTouchSlop) {
++                        mDragging = true;
++                        start(event);
++                    }
++                    if (mDragging) {
++                        float y = mStartY + event.getY() - mDownY;
++                        mContent.setTranslationY(Math.max(0, Math.min(mHeight, y)));
++                    }
++                    return true;
++                case MotionEvent.ACTION_UP:
++                    if (mDragging) {
++                        release(mStartY, getVelocity());
++                    } else if (mStartedOutside) {
++                        close();
++                    } else {
++                        settleIfStopped();
++                    }
++                    forgetVelocity();
++                    return true;
++                case MotionEvent.ACTION_CANCEL:
++                    if (mDragging) release(mStartY, 0);
++                    forgetVelocity();
++                    return true;
++                default:
++                    return true;
++            }
++        }
++
++        @Override
++        public boolean dispatchKeyEvent(KeyEvent event) {
++            // A keyboard can move to the items that are still below the screen.
++            boolean moves =
++                    event.getKeyCode() == KeyEvent.KEYCODE_TAB
++                            || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN
++                            || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP;
++            if (moves
++                    && event.getAction() == KeyEvent.ACTION_DOWN
++                    && !mClosing
++                    && mContent.getTranslationY() > 0) {
++                mOpenY = 0;
++                settle(0);
++            }
++            return super.dispatchKeyEvent(event);
++        }
++
++        private void start(MotionEvent event) {
++            mDownY = event.getY();
++            mStartY = mContent.getTranslationY();
++        }
++
++        private void settleIfStopped() {
++            float y = mContent.getTranslationY();
++            if (y != 0 && y != mOpenY) settle(y < mOpenY / 2f ? 0 : mOpenY);
++        }
++
++        private void track(MotionEvent event) {
++            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) forgetVelocity();
++            if (mVelocity == null) mVelocity = VelocityTracker.obtain();
++            mVelocity.addMovement(event);
++        }
++
++        private float getVelocity() {
++            if (mVelocity == null) return 0;
++            mVelocity.computeCurrentVelocity(/* units= */ 1000);
++            return mVelocity.getYVelocity();
++        }
++
++        private void forgetVelocity() {
++            if (mVelocity != null) mVelocity.recycle();
++            mVelocity = null;
++        }
++    }
++}
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1008,6 +1008,12 @@
+       <message name="IDS_KIWI_MENU_EXTENSIONS_FIRST_SUMMARY" desc="Summary of the switch that moves extensions to the top of the app menu.">
+         Show extensions at the top of the menu, before the new tab
+       </message>
++      <message name="IDS_KIWI_MENU_SHEET_TITLE" desc="Title of the switch that shows the main menu at the bottom of the screen.">
++        Menu from the bottom
++      </message>
++      <message name="IDS_KIWI_MENU_SHEET_SUMMARY" desc="Summary of the switch that shows the main menu at the bottom of the screen.">
++        The menu comes up from the bottom of the screen, within reach of your thumb. Slide it up to see more, or down to close it.
++      </message>
+       <message name="IDS_KIWI_BAR_ALWAYS_VISIBLE_TITLE" desc="Title of the switch that keeps the address bar on screen while scrolling.">
+         Always show the address bar
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6947763082456185339">El menú sube desde la parte de abajo de la pantalla, al alcance del pulgar. Deslízalo hacia arriba para ver más, o hacia abajo para cerrarlo.</translation>
++<translation id="6147004858268214347">Menú desde abajo</translation>
+ <translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>
+ <translation id="4547480295125093476">Deslizar la barra para cambiar de pestaña</translation>
+ <translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6947763082456185339">El menú sube desde la parte de abajo de la pantalla, al alcance del pulgar. Deslízalo hacia arriba para ver más, o hacia abajo para cerrarlo.</translation>
++<translation id="6147004858268214347">Menú desde abajo</translation>
+ <translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>
+ <translation id="4547480295125093476">Deslizar la barra para cambiar de pestaña</translation>
+ <translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>

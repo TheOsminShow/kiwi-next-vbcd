@@ -1,0 +1,266 @@
+description: Kiwi NXT - ajuste "Estilo de la interfaz" en Ajustes > Apariencia, en telefonos, con el clasico de Kiwi Browser de fabrica. Al elegir Limpio enciende de una vez la interfaz limpia, el menu desde abajo, el nombre del sitio al leer, deslizar la barra para cambiar de pestana y el panel lateral de pestanas. Al elegir Clasico los apaga. Cada opcion conserva su propio interruptor, y si se mezclan dice "A tu gusto"
+author: Kiwi NXT
+
+---
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -152,6 +152,7 @@
+   "java/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/BookmarkBarSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/KiwiBarButtonsSettingsFragment.java",
++  "java/src/org/chromium/chrome/browser/appearance/settings/KiwiInterfaceStyle.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/KiwiTabViewSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/RadioButtonGroupBookmarkBarPreference.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/RadioButtonGroupKiwiTabViewPreference.java",
+--- a/chrome/android/java/res/xml/appearance_preferences.xml
++++ b/chrome/android/java/res/xml/appearance_preferences.xml
+@@ -7,6 +7,14 @@
+ <PreferenceScreen
+     xmlns:android="http://schemas.android.com/apk/res/android">
+ 
++    <!-- Kiwi NXT: changes several of the options below at once. -->
++    <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
++        android:key="kiwi_interface_style"
++        android:order="-1"
++        android:title="@string/kiwi_interface_style_title"
++        android:dialogTitle="@string/kiwi_interface_style_title"
++        android:persistent="false" />
++
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:fragment="org.chromium.chrome.browser.night_mode.settings.ThemeSettingsFragment"
+         android:key="ui_theme"
+--- a/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragment.java
+@@ -21,6 +21,7 @@
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.R;
++import org.chromium.chrome.browser.appearance.settings.KiwiInterfaceStyle.Style;
+ import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarConstants;
+ import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarUtils;
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+@@ -68,6 +69,7 @@
+     public static final String PREF_TAB_POSITION = "tab_position";
+ 
+     // Kiwi NXT: own switches.
++    private static final String PREF_KIWI_INTERFACE_STYLE = "kiwi_interface_style";
+     private static final String PREF_KIWI_MENU_EXTENSIONS_FIRST = "kiwi_menu_extensions_first";
+     private static final String PREF_KIWI_MENU_SHEET = "kiwi_menu_sheet";
+     private static final String PREF_KIWI_BAR_ALWAYS_VISIBLE = "kiwi_bar_always_visible";
+@@ -118,6 +120,7 @@
+         initKiwiSwitch(PREF_KIWI_KEEP_BAR_TEXT, ChromePreferenceKeys.KIWI_KEEP_BAR_TEXT);
+         initKiwiSwitch(PREF_KIWI_EDGE_SWIPE, ChromePreferenceKeys.KIWI_EDGE_SWIPE_NAVIGATION);
+         initKiwiTabPanelPref();
++        initKiwiInterfaceStylePref();
+     }
+ 
+     @Override
+@@ -159,6 +162,7 @@
+         updateBottomBarPref();
+         updateGlicBottomBarButtonPref();
+         updateKiwiBarButtonsPref();
++        updateKiwiInterfaceStylePref();
+         if (shouldShowHomepagePref(getContext())) {
+             HomepageManager.getInstance().addListener(this);
+             updateHomepagePref();
+@@ -208,10 +212,62 @@
+         kiwiSwitch.setOnPreferenceChangeListener(
+                 (preference, newValue) -> {
+                     KiwiPreferences.setEnabled(storageKey, (boolean) newValue);
++                    updateKiwiInterfaceStylePref();
+                     return true;
+                 });
+     }
+ 
++    /** Kiwi NXT: one choice for all the options that make the interface look clean. */
++    private void initKiwiInterfaceStylePref() {
++        // On tablets most of those options do nothing.
++        if (!BottomBarConfigUtils.shouldShowSettingsToggle(getContext())) {
++            removePreference(PREF_KIWI_INTERFACE_STYLE);
++            return;
++        }
++        ChromeBaseListPreference list =
++                (ChromeBaseListPreference) findPreference(PREF_KIWI_INTERFACE_STYLE);
++        list.setEntries(
++                new String[] {
++                    getString(R.string.kiwi_interface_style_classic),
++                    getString(R.string.kiwi_interface_style_clean)
++                });
++        list.setEntryValues(
++                new String[] {String.valueOf(Style.CLASSIC), String.valueOf(Style.CLEAN)});
++        list.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiInterfaceStyle.set(Integer.parseInt((String) newValue));
++                    updateBottomBarPref();
++                    updateGlicBottomBarButtonPref();
++                    updateKiwiBarButtonsPref();
++                    updateKiwiSwitch(PREF_KIWI_MENU_SHEET, ChromePreferenceKeys.KIWI_MENU_SHEET);
++                    updateKiwiSwitch(
++                            PREF_KIWI_READING_PILL, ChromePreferenceKeys.KIWI_READING_PILL);
++                    ChromeBaseListPreference panel =
++                            (ChromeBaseListPreference) findPreference(PREF_KIWI_TAB_PANEL);
++                    panel.setValue(String.valueOf(KiwiPreferences.getTabPanel()));
++                    updateKiwiInterfaceStylePref();
++                    return true;
++                });
++    }
++
++    private void updateKiwiInterfaceStylePref() {
++        ChromeBaseListPreference list = findPreference(PREF_KIWI_INTERFACE_STYLE);
++        if (list == null) return;
++        @Style int style = KiwiInterfaceStyle.get();
++        list.setValue(String.valueOf(style));
++        list.setSummary(
++                switch (style) {
++                    case Style.CLASSIC -> R.string.kiwi_interface_style_classic;
++                    case Style.CLEAN -> R.string.kiwi_interface_style_clean;
++                    default -> R.string.kiwi_interface_style_custom;
++                });
++    }
++
++    private void updateKiwiSwitch(String preferenceKey, String storageKey) {
++        ChromeSwitchPreference kiwiSwitch = (ChromeSwitchPreference) findPreference(preferenceKey);
++        kiwiSwitch.setChecked(KiwiPreferences.isEnabled(storageKey));
++    }
++
+     /** Kiwi NXT: the panel with the tabs is off until the user chooses its side. */
+     private void initKiwiTabPanelPref() {
+         ChromeBaseListPreference list =
+@@ -234,6 +290,7 @@
+         list.setOnPreferenceChangeListener(
+                 (preference, newValue) -> {
+                     KiwiPreferences.setTabPanel(Integer.parseInt((String) newValue));
++                    updateKiwiInterfaceStylePref();
+                     return true;
+                 });
+     }
+@@ -454,6 +511,7 @@
+                                     : USER_ACTION_BOTTOM_BAR_DISABLED);
+                     updateGlicBottomBarButtonPref();
+                     updateKiwiBarButtonsPref();
++                    updateKiwiInterfaceStylePref();
+                     return true;
+                 });
+     }
+@@ -703,6 +761,7 @@
+ 
+                     if (!BottomBarConfigUtils.shouldShowSettingsToggle(context)) {
+                         indexData.removeEntryForKey(prefFragment, PREF_BOTTOM_BAR_SWITCH);
++                        indexData.removeEntryForKey(prefFragment, PREF_KIWI_INTERFACE_STYLE);
+                     }
+ 
+                     if (!shouldShowKiwiBarButtonsPref(context)) {
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/appearance/settings/KiwiInterfaceStyle.java
+@@ -0,0 +1,64 @@
++package org.chromium.chrome.browser.appearance.settings;
++
++import androidx.annotation.IntDef;
++
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.preferences.KiwiPreferences.TabPanel;
++import org.chromium.chrome.browser.ui.bottombar.BottomBarConfigUtils;
++
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++
++/**
++ * Kiwi NXT: changes at once all the options that make the interface look clean. It does not store
++ * anything of its own: each option keeps its switch, and the style is what those switches add up
++ * to.
++ */
++@NullMarked
++final class KiwiInterfaceStyle {
++    @IntDef({Style.CLASSIC, Style.CLEAN, Style.CUSTOM})
++    @Retention(RetentionPolicy.SOURCE)
++    @interface Style {
++        /** The one of Kiwi Browser, which is how the browser starts. */
++        int CLASSIC = 0;
++
++        /** Only the main things, within reach of the thumb. */
++        int CLEAN = 1;
++
++        /** The user turned on only some of the options. */
++        int CUSTOM = 2;
++    }
++
++    private static final String[] SWITCHES = {
++        ChromePreferenceKeys.KIWI_BAR_SWIPE,
++        ChromePreferenceKeys.KIWI_MENU_SHEET,
++        ChromePreferenceKeys.KIWI_READING_PILL
++    };
++
++    private KiwiInterfaceStyle() {}
++
++    static @Style int get() {
++        boolean hasBottomBar = BottomBarConfigUtils.isBottomBarUserEnabled();
++        if ((KiwiPreferences.getTabPanel() != TabPanel.OFF) != hasBottomBar) return Style.CUSTOM;
++        for (String key : SWITCHES) {
++            if (KiwiPreferences.isEnabled(key) != hasBottomBar) return Style.CUSTOM;
++        }
++        return hasBottomBar ? Style.CLEAN : Style.CLASSIC;
++    }
++
++    /** Changes every option. {@code style} can not be {@link Style#CUSTOM}. */
++    static void set(@Style int style) {
++        assert style != Style.CUSTOM;
++        boolean clean = style == Style.CLEAN;
++        BottomBarConfigUtils.setBottomBarUserEnabled(clean);
++        for (String key : SWITCHES) KiwiPreferences.setEnabled(key, clean);
++        if (!clean) {
++            KiwiPreferences.setTabPanel(TabPanel.OFF);
++        } else if (KiwiPreferences.getTabPanel() == TabPanel.OFF) {
++            // Someone who already chose a side keeps it.
++            KiwiPreferences.setTabPanel(TabPanel.LEFT);
++        }
++    }
++}
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1095,6 +1095,18 @@
+       <message name="IDS_KIWI_TAB_PANEL_TITLE" desc="Title of the setting that shows the open tabs in a panel on one side of the screen. It is also the name of that panel for the screen readers.">
+         Side tab panel
+       </message>
++      <message name="IDS_KIWI_INTERFACE_STYLE_TITLE" desc="Title of the setting that changes at once several options of the look of the browser.">
++        Interface style
++      </message>
++      <message name="IDS_KIWI_INTERFACE_STYLE_CLASSIC" desc="Option of the interface style: the usual look of Kiwi Browser.">
++        Classic, like Kiwi Browser
++      </message>
++      <message name="IDS_KIWI_INTERFACE_STYLE_CLEAN" desc="Option of the interface style: only the main things on screen, with the buttons, the menu and the tabs within reach of the thumb.">
++        Clean: buttons, menu and tabs within reach of your thumb
++      </message>
++      <message name="IDS_KIWI_INTERFACE_STYLE_CUSTOM" desc="Summary of the interface style when the user has turned on only some of its options.">
++        Your own mix
++      </message>
+       <message name="IDS_KIWI_TAB_PANEL_OFF" desc="Option of the setting of the side tab panel: do not use it.">
+         Off
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="211842851341074392">A tu gusto</translation>
++<translation id="7323810177026303732">Limpio: botones, menú y pestañas al alcance del pulgar</translation>
++<translation id="6878499344003239096">Clásico, como Kiwi Browser</translation>
++<translation id="2426606496555599357">Estilo de la interfaz</translation>
+ <translation id="6947763082456185339">El menú sube desde la parte de abajo de la pantalla, al alcance del pulgar. Deslízalo hacia arriba para ver más, o hacia abajo para cerrarlo.</translation>
+ <translation id="6147004858268214347">Menú desde abajo</translation>
+ <translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="211842851341074392">A tu gusto</translation>
++<translation id="7323810177026303732">Limpio: botones, menú y pestañas al alcance del pulgar</translation>
++<translation id="6878499344003239096">Clásico, como Kiwi Browser</translation>
++<translation id="2426606496555599357">Estilo de la interfaz</translation>
+ <translation id="6947763082456185339">El menú sube desde la parte de abajo de la pantalla, al alcance del pulgar. Deslízalo hacia arriba para ver más, o hacia abajo para cerrarlo.</translation>
+ <translation id="6147004858268214347">Menú desde abajo</translation>
+ <translation id="6665227485053061066">Desliza un dedo hacia un lado sobre la barra de abajo para ir a la pestaña de junto. La barra de direcciones ya lo hace.</translation>

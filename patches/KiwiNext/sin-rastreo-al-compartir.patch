@@ -1,0 +1,564 @@
+description: Kiwi NXT - interruptor "Limpiar los enlaces que copias o compartes" en Ajustes > Privacidad y seguridad > Proteccion contra el rastreo, apagado de fabrica. Quita del enlace los codigos que solo dicen quien lo compartio o de que anuncio vino, como utm_source, fbclid, igsh o el si de YouTube, y deja lo demas igual. Funciona al compartir, al copiar desde el menu de un enlace, desde la barra de direcciones y desde la pagina de inicio. En las paginas que se abren ya lo hace uBlock Origin. La mayoria de los nombres sale de su lista "Privacy" (https://github.com/uBlockOrigin/uAssets), licencia GPL-3.0
+author: Kiwi NXT
+
+---
+--- a/chrome/android/java/res/xml/kiwi_tracking_protection_preferences.xml
++++ b/chrome/android/java/res/xml/kiwi_tracking_protection_preferences.xml
+@@ -20,5 +20,10 @@
+         android:title="@string/kiwi_split_client_hello_title"
+         android:summary="@string/kiwi_split_client_hello_summary"
+         android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clean_links"
++        android:title="@string/kiwi_clean_links_title"
++        android:summary="@string/kiwi_clean_links_summary"
++        android:persistent="false" />
+ 
+ </PreferenceScreen>
+--- a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java
+@@ -74,6 +74,7 @@
+ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
+ import org.chromium.chrome.browser.share.ChromeShareExtras;
+@@ -1141,7 +1142,8 @@
+             copyLinkUrlIfAllowedByPolicy(
+                     () ->
+                             mItemDelegate.onSaveToClipboard(
+-                                    mParams.getUnfilteredLinkUrl().getSpec(),
++                                    KiwiLinkCleaner.clean(
++                                            mParams.getUnfilteredLinkUrl().getSpec()),
+                                     TabContextMenuItemDelegate.ClipboardType.LINK_URL));
+         } else if (itemId == R.id.contextmenu_call) {
+             recordContextMenuSelection(ContextMenuUma.Action.CALL);
+--- a/chrome/android/java/src/org/chromium/chrome/browser/customtabs/features/toolbar/CustomTabToolbar.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/customtabs/features/toolbar/CustomTabToolbar.java
+@@ -86,6 +86,7 @@
+ import org.chromium.chrome.browser.omnibox.suggestions.OmniboxSuggestionsVisualState;
+ import org.chromium.chrome.browser.page_info.ChromePageInfo;
+ import org.chromium.chrome.browser.page_info.ChromePageInfoHighlight;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TrustedCdn;
+@@ -1732,7 +1733,9 @@
+             if (v == mTitleUrlContainer) {
+                 Tab tab = getCurrentTab();
+                 if (tab == null) return false;
+-                Clipboard.getInstance().copyUrlToClipboard(tab.getOriginalUrl());
++                Clipboard.getInstance()
++                        .copyUrlToClipboard(
++                                new GURL(KiwiLinkCleaner.clean(tab.getOriginalUrl().getSpec())));
+                 return true;
+             }
+             return false;
+--- a/chrome/android/java/src/org/chromium/chrome/browser/native_page/ContextMenuManager.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/native_page/ContextMenuManager.java
+@@ -17,6 +17,7 @@
+ import org.chromium.chrome.browser.incognito.IncognitoUtils;
+ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
+ import org.chromium.chrome.browser.offlinepages.OfflinePageBridge;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.suggestions.tile.TileUtils;
+ import org.chromium.chrome.browser.ui.native_page.TouchEnabledDelegate;
+@@ -547,7 +548,8 @@
+             case ContextMenuItemId.COPY_LINK_ADDRESS:
+                 GURL url = delegate.getUrl();
+                 if (!GURL.isEmptyOrInvalid(url)) {
+-                    Clipboard.getInstance().copyUrlToClipboard(url);
++                    Clipboard.getInstance()
++                            .copyUrlToClipboard(new GURL(KiwiLinkCleaner.clean(url.getSpec())));
+                 }
+                 RecordUserAction.record(mUserActionPrefix + ".ContextMenu.CopyLinkAddress");
+                 return true;
+--- a/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/KiwiTrackingProtectionSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/KiwiTrackingProtectionSettings.java
+@@ -37,6 +37,7 @@
+     @VisibleForTesting static final String PREF_NOISE = "helium_noise";
+     @VisibleForTesting static final String PREF_CALLS_ADDRESS = "kiwi_calls_address";
+     private static final String PREF_SPLIT_CLIENT_HELLO = "kiwi_split_client_hello";
++    private static final String PREF_CLEAN_LINKS = "kiwi_clean_links";
+ 
+     // What a call sees, from the least to the most strict. Same as the values of
+     // blink::kWebRTCIPHandling* in webrtc_ip_handling_policy.h.
+@@ -69,6 +70,16 @@
+                             ChromePreferenceKeys.KIWI_SPLIT_CLIENT_HELLO, (boolean) newValue);
+                     return true;
+                 });
++
++        ChromeSwitchPreference cleanLinks =
++                (ChromeSwitchPreference) findPreference(PREF_CLEAN_LINKS);
++        cleanLinks.setChecked(KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_CLEAN_LINKS));
++        cleanLinks.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiPreferences.setEnabled(
++                            ChromePreferenceKeys.KIWI_CLEAN_LINKS, (boolean) newValue);
++                    return true;
++                });
+     }
+ 
+     @Override
+--- a/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java
+@@ -30,6 +30,7 @@
+ import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
+ import org.chromium.chrome.browser.offlinepages.OfflinePageUtils;
+ import org.chromium.chrome.browser.pdf.PdfUtils;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.printing.PrintingDelegate;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.share.ShareContentTypeHelper.ContentType;
+@@ -136,6 +137,9 @@
+         if (mShareStartTime == 0L) {
+             mShareStartTime = System.currentTimeMillis();
+         }
++        // Kiwi NXT: everything that is shared goes through here.
++        String url = params.getUrl();
++        if (url != null) params.setUrl(KiwiLinkCleaner.clean(url));
+         shareIfAllowedByPolicy(
+                 params,
+                 chromeShareExtras,
+--- a/chrome/browser/preferences/BUILD.gn
++++ b/chrome/browser/preferences/BUILD.gn
+@@ -11,6 +11,7 @@
+     "android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java",
+     "android/java/src/org/chromium/chrome/browser/preferences/ChromeSharedPreferences.java",
+     "android/java/src/org/chromium/chrome/browser/preferences/DeprecatedChromePreferenceKeys.java",
++    "android/java/src/org/chromium/chrome/browser/preferences/KiwiLinkCleaner.java",
+     "android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java",
+     "android/java/src/org/chromium/chrome/browser/preferences/LegacyChromePreferenceKeys.java",
+     "android/java/src/org/chromium/chrome/browser/preferences/SharedPreferencesMetrics.java",
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -535,6 +535,7 @@
+     public static final String KIWI_BAR_BUTTON_EXTRA = "Chrome.Kiwi.BarButtonExtra";
+     public static final String KIWI_BAR_BUTTON_HOME = "Chrome.Kiwi.BarButtonHome";
+     public static final String KIWI_BAR_BUTTON_NEW_TAB = "Chrome.Kiwi.BarButtonNewTab";
++    public static final String KIWI_CLEAN_LINKS = "Chrome.Kiwi.CleanLinks";
+     public static final String KIWI_CLEAR_ON_EXIT = "Chrome.Kiwi.ClearOnExit";
+     public static final String KIWI_DOWNLOAD_APP = "Chrome.Kiwi.DownloadApp";
+     public static final String KIWI_DOWNLOAD_APP_COOKIES = "Chrome.Kiwi.DownloadAppCookies";
+@@ -1334,6 +1335,7 @@
+                 KIWI_BAR_BUTTON_EXTRA,
+                 KIWI_BAR_BUTTON_HOME,
+                 KIWI_BAR_BUTTON_NEW_TAB,
++                KIWI_CLEAN_LINKS,
+                 KIWI_CLEAR_ON_EXIT,
+                 KIWI_DOWNLOAD_APP,
+                 KIWI_DOWNLOAD_APP_COOKIES,
+--- /dev/null
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiLinkCleaner.java
+@@ -0,0 +1,300 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.preferences;
++
++import androidx.annotation.VisibleForTesting;
++
++import org.chromium.build.annotations.NullMarked;
++
++import java.util.Map;
++import java.util.Set;
++
++/**
++ * Kiwi NXT: removes from a link the parameters that only say who shared it or which ad it came
++ * from. It works on what the user copies or shares. uBlock Origin already does it with the pages
++ * that the user opens, and most of these names come from its list "Privacy"
++ * (https://github.com/uBlockOrigin/uAssets), under the GNU General Public License v3.0.
++ */
++@NullMarked
++public class KiwiLinkCleaner {
++    /** On any website. */
++    private static final Set<String> TRACKERS =
++            Set.of(
++                    // Ads of Google, Facebook, Microsoft, Yandex, X, TikTok, LinkedIn and others.
++                    "gclid",
++                    "gclsrc",
++                    "gbraid",
++                    "wbraid",
++                    "gad_source",
++                    "gad_campaignid",
++                    "dclid",
++                    "srsltid",
++                    "googsrc",
++                    "_gl",
++                    "fbclid",
++                    "fbadid",
++                    "fb_action_ids",
++                    "fb_action_types",
++                    "fb_comment_id",
++                    "fb_ref",
++                    "fb_source",
++                    "igsh",
++                    "igshid",
++                    "msclkid",
++                    "yclid",
++                    "ysclid",
++                    "ymclid",
++                    "ym_tracking_id",
++                    "_openstat",
++                    "twclid",
++                    "ttclid",
++                    "li_fat_id",
++                    "epik",
++                    "adsterra_clid",
++                    "adsterra_placement_id",
++                    "unicorn_click_id",
++                    "rb_clickid",
++                    "wickedid",
++                    "gps_adid",
++                    "ir_adid",
++                    "ir_campaignid",
++                    "ir_partnerid",
++                    // Newsletters.
++                    "mc_cid",
++                    "mc_eid",
++                    "mkt_tok",
++                    "_hsenc",
++                    "_hsmi",
++                    "__hssc",
++                    "__hstc",
++                    "__hsfp",
++                    "hsCtaTracking",
++                    "hss_channel",
++                    "vero_id",
++                    "vero_conv",
++                    "oly_anon_id",
++                    "oly_enc_id",
++                    "ml_subscriber",
++                    "ml_subscriber_hash",
++                    "sfmc_id",
++                    "sfmc_activityid",
++                    "ss_email_id",
++                    "et_rid",
++                    "_bhlid",
++                    // Measuring tools and links that open apps.
++                    "pk_campaign",
++                    "pk_cid",
++                    "pk_kwd",
++                    "pk_medium",
++                    "pk_source",
++                    "at_campaign",
++                    "at_medium",
++                    "s_cid",
++                    "guce_referrer",
++                    "guce_referrer_sig",
++                    "_branch_match_id",
++                    "_branch_referrer");
++
++    /** On any website, everything that starts like this. */
++    private static final String[] TRACKER_PREFIXES = {
++        "utm_", "mtm_", "hsa_", "oft_", "bsft_", "adjust_"
++    };
++
++    private static final Set<String> X_TRACKERS =
++            Set.of("s", "t", "cxt", "refsrc", "ref_src", "ref_url");
++
++    /** Names that mean something else on other websites, by the end of the host. */
++    private static final Map<String, Set<String>> TRACKERS_BY_HOST =
++            Map.ofEntries(
++                    Map.entry("youtube.com", Set.of("si", "is", "pp", "feature")),
++                    Map.entry("youtu.be", Set.of("si", "is", "feature")),
++                    Map.entry("instagram.com", Set.of("ig_rid")),
++                    Map.entry("threads.com", Set.of("xmt", "slof")),
++                    Map.entry("threads.net", Set.of("xmt", "slof")),
++                    Map.entry(
++                            "facebook.com",
++                            Set.of("mibextid", "rdid", "share_url", "__tn__", "__cft__[0]")),
++                    Map.entry("x.com", X_TRACKERS),
++                    Map.entry("twitter.com", X_TRACKERS),
++                    Map.entry(
++                            "tiktok.com",
++                            Set.of(
++                                    "_r",
++                                    "_t",
++                                    "is_from_webapp",
++                                    "is_copy_url",
++                                    "sender_device",
++                                    "sender_web_id",
++                                    "share_app_id",
++                                    "share_link_id",
++                                    "u_code",
++                                    "web_id")),
++                    Map.entry("open.spotify.com", Set.of("si", "referral")),
++                    Map.entry(
++                            "reddit.com",
++                            Set.of(
++                                    "share_id",
++                                    "rdt",
++                                    "ref",
++                                    "ref_source",
++                                    "ref_campaign",
++                                    "correlation_id")),
++                    Map.entry(
++                            "linkedin.com",
++                            Set.of(
++                                    "trk",
++                                    "trackingId",
++                                    "lipi",
++                                    "refId",
++                                    "midToken",
++                                    "midSig",
++                                    "trkEmail")),
++                    Map.entry(
++                            "aliexpress.com",
++                            Set.of(
++                                    "spm",
++                                    "scm",
++                                    "pvid",
++                                    "algo_pvid",
++                                    "algo_exp_id",
++                                    "pdp_npi",
++                                    "curPageLogUid",
++                                    "utparam-url")),
++                    Map.entry("msn.com", Set.of("ocid", "cvid", "pc", "ei")));
++
++    /** The same, for the websites with one address in each country. */
++    private static final Map<String, Set<String>> TRACKERS_BY_NAME =
++            Map.of(
++                    "google",
++                    Set.of(
++                            "ved",
++                            "ei",
++                            "oq",
++                            "aqs",
++                            "gs_lp",
++                            "gs_lcrp",
++                            "sclient",
++                            "sca_esv",
++                            "sca_upv",
++                            "sxsrf",
++                            "iflsig",
++                            "uact",
++                            "biw",
++                            "bih",
++                            "rlz"),
++                    "amazon",
++                    Set.of(
++                            "ref",
++                            "ref_",
++                            "qid",
++                            "sr",
++                            "crid",
++                            "sprefix",
++                            "dib",
++                            "dib_tag",
++                            "content-id",
++                            "pd_rd_i",
++                            "pd_rd_r",
++                            "pd_rd_w",
++                            "pd_rd_wg",
++                            "pf_rd_p",
++                            "pf_rd_r",
++                            "asc_campaign",
++                            "asc_refurl",
++                            "asc_source"),
++                    "ebay",
++                    Set.of(
++                            "ssspo",
++                            "sssrc",
++                            "ssuid",
++                            "mkevt",
++                            "mkcid",
++                            "mkrid",
++                            "campid",
++                            "amdata",
++                            "_trkparms",
++                            "_trksid"),
++                    "mercadolibre",
++                    Set.of(
++                            "tracking_id",
++                            "c_id",
++                            "c_uid",
++                            "reco_id",
++                            "reco_client",
++                            "reco_backend",
++                            "reco_backend_type",
++                            "reco_item_pos"));
++
++    private KiwiLinkCleaner() {}
++
++    /** Returns {@code url} without its trackers, or as it is if the user did not ask for it. */
++    public static String clean(String url) {
++        return KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_CLEAN_LINKS)
++                ? removeTrackers(url)
++                : url;
++    }
++
++    @VisibleForTesting
++    static String removeTrackers(String url) {
++        if (!url.startsWith("https://") && !url.startsWith("http://")) return url;
++
++        int fragmentStart = url.indexOf('#');
++        int queryEnd = fragmentStart == -1 ? url.length() : fragmentStart;
++        int queryStart = url.indexOf('?');
++        if (queryStart == -1 || queryStart > queryEnd) return url;
++
++        int hostStart = url.indexOf("://") + 3;
++        int pathStart = url.indexOf('/', hostStart);
++        if (pathStart == -1 || pathStart > queryStart) pathStart = queryStart;
++        // The address of another page is part of this one, as in web.archive.org: it has to stay
++        // as it was to find that page.
++        if (url.substring(pathStart, queryStart).contains("://")) return url;
++
++        String host = getHost(url.substring(hostStart, pathStart));
++        StringBuilder query = new StringBuilder();
++        boolean changed = false;
++        for (String parameter : url.substring(queryStart + 1, queryEnd).split("&", -1)) {
++            int equals = parameter.indexOf('=');
++            String name = equals == -1 ? parameter : parameter.substring(0, equals);
++            if (isTracker(name, host)) {
++                changed = true;
++                continue;
++            }
++            query.append(query.length() == 0 ? '?' : '&').append(parameter);
++        }
++        if (!changed) return url;
++        return url.substring(0, queryStart) + query + url.substring(queryEnd);
++    }
++
++    /** Removes the user and the port from the part of the address before the path. */
++    private static String getHost(String authority) {
++        String host = authority.substring(authority.lastIndexOf('@') + 1);
++        int port = host.lastIndexOf(':');
++        return port == -1 ? host : host.substring(0, port);
++    }
++
++    private static boolean isTracker(String name, String host) {
++        if (TRACKERS.contains(name)) return true;
++        for (String prefix : TRACKER_PREFIXES) {
++            if (name.startsWith(prefix)) return true;
++        }
++
++        String decoded = name.replace("%5B", "[").replace("%5D", "]");
++        // From "www.amazon.com.mx": "amazon.com.mx", "com.mx" and so on.
++        for (String rest = host; !rest.isEmpty(); ) {
++            Set<String> trackers = TRACKERS_BY_HOST.get(rest);
++            if (trackers != null && trackers.contains(decoded)) return true;
++
++            int dot = rest.indexOf('.');
++            if (dot == -1) return false;
++            // What follows the name has to be the country: "google.example.com" is not Google.
++            boolean isCountry = rest.length() - dot - 1 <= "com.mx".length();
++            trackers = isCountry ? TRACKERS_BY_NAME.get(rest.substring(0, dot)) : null;
++            if (trackers != null && trackers.contains(decoded)) return true;
++            rest = rest.substring(dot + 1);
++        }
++        return false;
++    }
++}
+--- a/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java
++++ b/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java
+@@ -22,6 +22,7 @@
+ import org.chromium.chrome.browser.omnibox.UrlBarProperties.AutocompleteText;
+ import org.chromium.chrome.browser.omnibox.UrlBarProperties.UrlBarTextState;
+ import org.chromium.chrome.browser.omnibox.styles.OmniboxResourceProvider;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.search_engines.settings.SearchEngineSettings;
+ import org.chromium.chrome.browser.search_engines.settings.SiteSearchSettings;
+ import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
+@@ -447,6 +448,8 @@
+ 
+         if (minSel != 0) return null;
+ 
++        boolean isWholeText = maxSel == currentText.length();
++
+         // Trim to just the currently selected text as that is the only text we are replacing.
+         currentText = currentText.substring(minSel, maxSel);
+ 
+@@ -481,7 +484,10 @@
+             return null;
+         }
+ 
+-        return originalUrlLocation + currentText.substring(formattedUrlLocation.length());
++        String copiedText =
++                originalUrlLocation + currentText.substring(formattedUrlLocation.length());
++        // Kiwi NXT: only the whole address. A piece of it is what the user picked by hand.
++        return isWholeText ? KiwiLinkCleaner.clean(copiedText) : copiedText;
+     }
+ 
+     @Override
+--- a/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/suggestions/editurl/EditUrlSuggestionProcessor.java
++++ b/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/suggestions/editurl/EditUrlSuggestionProcessor.java
+@@ -20,6 +20,7 @@
+ import org.chromium.chrome.browser.omnibox.suggestions.base.BaseSuggestionViewProcessor;
+ import org.chromium.chrome.browser.omnibox.suggestions.base.BaseSuggestionViewProperties.Action;
+ import org.chromium.chrome.browser.omnibox.suggestions.basic.SuggestionViewProperties;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.share.ShareDelegate;
+ import org.chromium.chrome.browser.share.ShareDelegate.ShareOrigin;
+ import org.chromium.chrome.browser.tab.SadTab;
+@@ -197,7 +198,8 @@
+         Tab tab = assumeNonNull(mTabSupplier.get());
+         HistoryClustersTabHelper.onCurrentTabUrlCopied(tab.getWebContents());
+         GURL cleanUrl = WebDistillerUrlUtils.getOriginalUrlFromDistillerUrl(suggestion.getUrl());
+-        Clipboard.getInstance().copyUrlToClipboard(cleanUrl);
++        Clipboard.getInstance()
++                .copyUrlToClipboard(new GURL(KiwiLinkCleaner.clean(cleanUrl.getSpec())));
+     }
+ 
+     /** Invoked when user interacts with Edit action button. */
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1434,6 +1434,12 @@
+       <message name="IDS_KIWI_SPLIT_CLIENT_HELLO_SUMMARY" desc="Summary of the switch that splits the first message of every secure connection.">
+         It can open websites on networks that block them by name. It doesn’t hide which websites you visit. If a website stops loading, turn it off.
+       </message>
++      <message name="IDS_KIWI_CLEAN_LINKS_TITLE" desc="Title of the switch that removes the tracking parameters from the links that the user copies or shares.">
++        Clean the links you copy or share
++      </message>
++      <message name="IDS_KIWI_CLEAN_LINKS_SUMMARY" desc="Summary of the switch that removes the tracking parameters from the links that the user copies or shares.">
++        Removes the codes that sites add to know who shared a link, such as utm_source, fbclid or igsh. The link still opens the same page. In the pages you open, uBlock Origin already removes most of them.
++      </message>
+       <message name="IDS_CAN_MAKE_PAYMENT_TITLE" desc="Title for preference to allow websites to know whether you have payment methods available through PaymentRequest.CanMakePayment interface">
+         Access payment methods
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>
++<translation id="7235058238857077483">Limpiar los enlaces que copias o compartes</translation>
+ <translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>
+ <translation id="1700052872056357670">Borrar datos al salir</translation>
+ <translation id="1056930137787699707">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán todas las pestañas y se borrarán los datos que elegiste, porque pediste hacerlo al salir</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,8 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6742985916831490998">Quita los códigos que los sitios agregan para saber quién compartió un enlace, como utm_source, fbclid o igsh. El enlace sigue abriendo la misma página. En las páginas que abres, uBlock Origin ya quita la mayoría.</translation>
++<translation id="7235058238857077483">Limpiar los enlaces que copias o compartes</translation>
+ <translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>
+ <translation id="1700052872056357670">Borrar datos al salir</translation>
+ <translation id="1056930137787699707">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán todas las pestañas y se borrarán los datos que elegiste, porque pediste hacerlo al salir</translation>
+--- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/ToolbarLongPressMenuHandler.java
++++ b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/ToolbarLongPressMenuHandler.java
+@@ -28,6 +28,7 @@
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+ import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
+ import org.chromium.chrome.browser.lifecycle.ConfigurationChangedObserver;
++import org.chromium.chrome.browser.preferences.KiwiLinkCleaner;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.toolbar.ToolbarPositionController.ToolbarPositionAndSource;
+ import org.chromium.chrome.browser.toolbar.settings.AddressBarPreference;
+@@ -311,7 +312,8 @@
+ 
+     private void handleCopyLink() {
+         GURL url = mUrlSupplier.get() == null ? GURL.emptyGURL() : mUrlSupplier.get();
+-        Clipboard.getInstance().copyUrlToClipboard(url);
++        Clipboard.getInstance()
++                .copyUrlToClipboard(new GURL(KiwiLinkCleaner.clean(url.getSpec())));
+     }
+ 
+     private void handleSendTabToSelf() {

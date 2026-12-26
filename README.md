@@ -185,9 +185,9 @@ These documents are in Spanish for now. If you need one of them in English, open
 
 - [Kiwi Browser](https://github.com/kiwibrowser), by Arnaud Granal and its community, and its [src.next](https://github.com/kiwibrowser/src.next) project: the idea and the path Kiwi NXT continues.
 - [Chromium](https://www.chromium.org/) (BSD-3-Clause), [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium) (BSD-3-Clause) and [ungoogled-chromium-android](https://github.com/ungoogled-software/ungoogled-chromium-android) (GPL-3.0).
-- [uBlock Origin](https://github.com/gorhill/uBlock), by Raymond Hill and contributors (GPL-3.0), included with its `key` and 2 changes from Helium ([which ones](extensiones/README.md), in Spanish).
+- [uBlock Origin](https://github.com/gorhill/uBlock), by Raymond Hill and contributors (GPL-3.0), included with its `key` and 2 changes from Helium ([which ones](extensiones/README.md), in Spanish). Its ["Privacy" list](https://github.com/uBlockOrigin/uAssets) also gives most of the tracking codes that Kiwi NXT can remove from the links you share.
 - [Helium](https://github.com/imputnet/helium), by imput (GPL-3.0): the noise against fingerprinting, the disguised tracker check for uBlock Origin and other privacy and performance patches are adapted from its code.
-- [Bare Browser](https://github.com/BareBrowser/bare-browser), Copyright (c) 2026, Bare contributors (BSD-3-Clause): the optional side tab panel, downloading with another app and the optional video player with gestures are adapted from its code.
+- [Bare Browser](https://github.com/BareBrowser/bare-browser), Copyright (c) 2026, Bare contributors (BSD-3-Clause): the optional side tab panel, downloading with another app, the optional video player with gestures and the optional menu from the bottom are adapted from its code.
 - Tamper Dev, based on Tamper Chrome by Google LLC (Apache 2.0, see [`extensiones/licencias/`](extensiones/licencias/)).
 - The images use the Poppins font (SIL Open Font License) and Kiwi NXT's own icons; the ones on the 3 pillars are Material Icons (Apache 2.0).
 
