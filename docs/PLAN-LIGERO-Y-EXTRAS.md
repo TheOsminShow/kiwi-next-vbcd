@@ -11,7 +11,7 @@ Fecha: 26 de diciembre de 2026. Pedido por Osmin.
 | ¿Quitar la telemetría arruina el panel de Rendimiento del DevKit? | **No.** Se probó: con esa telemetría apagada pasan las 18 pruebas del panel de Rendimiento y las 17 del panel de Red. El DevKit mide con las herramientas de la propia página y del depurador, no con las estadísticas de Google |
 | ¿El reproductor de video y la música con pantalla apagada se pueden agregar a un proyecto GPL-3.0? | **Sí.** El código es de Bare Browser y su licencia es BSD de 3 cláusulas, compatible con GPL-3.0. Solo pide conservar su aviso de derechos, y va dentro de cada archivo |
 | ¿Una opción apagada gasta memoria? | No debe gastar. Su código ocupa un poco de espacio en el APK, pero no se carga hasta encenderla. Es una regla de este plan (sección 3) |
-| ¿Ya está todo lo de Bare Browser? | **No.** Hasta hoy se tomaron el panel lateral de pestañas, las descargas con otra app y la idea del sonido con la pantalla apagada. Lo que falta está en las secciones 5 y 6 |
+| ¿Ya está todo lo de Bare Browser? | **No.** Hasta hoy se tomaron el panel lateral de pestañas, las descargas con otra app, el reproductor con gestos y la idea del sonido con la pantalla apagada. Lo que falta está en las secciones 5 y 6 |
 
 ## 2. Diagnóstico
 
@@ -27,7 +27,7 @@ Fecha: 26 de diciembre de 2026. Pedido por Osmin.
 - Hay 591 direcciones de Google anuladas en el motor y 37 en la parte de Android. Estadísticas, experimentos y reportes ya no salen del teléfono.
 - En esa versión siguen trabajando **dentro** del teléfono dos sistemas que aquí no sirven: el que clasifica cómo usas el navegador y el que guarda estadísticas en el almacenamiento. No envían nada, pero gastan. La etapa 4 los apaga.
 
-**Lo que falta:** reproductor propio y un modo que junte los ajustes de rendimiento.
+**Lo que falta:** un modo que junte los ajustes de rendimiento.
 
 ## 3. Reglas
 
@@ -45,7 +45,7 @@ Kiwi NXT ligero, con extras opcionales
 │   ├── 4.1 Apagar la telemetría local
 │   ├── 4.2 Descargar con otra app (opcional)
 │   └── 4.3 Audio con la pantalla apagada (opcional)
-├── Etapa 5. Reproductor de video (opcional)
+├── Etapa 5. Reproductor de video (opcional)   ← escrita, falta compilarla
 │   ├── 5.1 Reproductor con gestos, adaptado de Bare
 │   ├── 5.2 Ventana flotante y giro de pantalla
 │   └── 5.3 Sin descargar videos ni saltar protecciones
@@ -69,7 +69,7 @@ Kiwi NXT ligero, con extras opcionales
 | **4.1** | Nada. Menos trabajo de fondo | Ajuste propio | Apagada la telemetría |
 | **4.2** | Ajustes > Descargas > "Descargar con otra app". Eliges 1DM, ADM u otra, o que pregunte siempre | Bare | Apagado |
 | **4.3** | Ajustes > Video y audio. La música sigue al bloquear el teléfono o cambiar de app | Idea de Bare, código propio | Apagado |
-| **5** | Reproductor propio: adelantar, brillo y volumen con gestos | Bare, unas 3500 líneas | Apagado |
+| **5** | Ajustes > Video y audio > "Reproductor con gestos". Adelantar, brillo, volumen y más sobre los videos a pantalla completa | Bare, adaptado en unas 1900 líneas | Apagado |
 | **6** | Un solo lugar para elegir entre ligero y completo | Helium y propio | Ligero |
 | **7** | Ajustes > Privacidad y seguridad > **Protección contra el rastreo** | Helium, con pantallas propias | Encendido el ruido, los disfrazados y la dirección oculta. Apagado lo demás |
 
@@ -84,7 +84,7 @@ Kiwi NXT ligero, con extras opcionales
 
 | Función | De dónde | Tamaño | Mi recomendación |
 |---|---|---|---|
-| Cambiar de pestaña deslizando la barra | Bare | Mediano | Sí, después de la etapa 5 |
+| Cambiar de pestaña deslizando la barra | Bare | Mediano | Sí |
 | Menú que sube desde abajo | Bare | Mediano | Sí, dentro de la interfaz limpia |
 | Limpiar rastreadores de los enlaces | Bare y listas de uBlock | Chico | Sí |
 | Bloquear Incógnito con huella | Bare | Mediano | Más adelante |
@@ -100,7 +100,7 @@ Kiwi NXT ligero, con extras opcionales
 |---|---|
 | Un parche rompe la compilación | Cada archivo tocado se compila aquí antes de subirlo |
 | La compilación que corre hoy no trae la etapa 4 | Trae las etapas 1, 2 y 3. La etapa 4 entra en la siguiente, que puede continuar sobre ese avance |
-| El reproductor falla en algunos sitios | Un botón regresa al reproductor de la página |
+| El reproductor falla en algunos sitios | Un botón regresa al reproductor de la página, y si la página no suelta el video se le devuelve solo |
 | "Más ligero" sin pruebas | Se mide antes y después en el mismo teléfono. Sin medición no se anuncia una cifra |
 
 ## 8. Avance
@@ -110,3 +110,4 @@ Kiwi NXT ligero, con extras opcionales
 | 26 dic 2026 | Plan escrito. Telemetría medida en el APK. DevKit probado con la telemetría apagada: 35 de 35 pruebas |
 | 26 dic 2026 | Etapa 4 escrita en 3 parches y probada en un Android simulado: 13 de 13 pruebas (INFORME 10.65). Falta compilarla y probarla en el teléfono |
 | 26 dic 2026 | Etapa 7 y el límite de cuadros (6.3) escritos en 9 parches, a pedido de Osmin (INFORME 10.66). Pasan 12 pruebas en un Android simulado y 13 de uBlock Origin en un Chrome real. Falta compilar y probar en el teléfono |
+| 26 dic 2026 | Etapa 5 escrita en un parche (INFORME 10.67). Pasan 24 pruebas en un Android simulado y 11 en un Chromium real. Falta compilarla y probarla en el teléfono |
