@@ -243,6 +243,8 @@ Apagar las opciones de realidad virtual no bastaba. Chromium mete siempre un mó
 | `kiwi-guardar-sin-contar-espacio` | Las extensiones con espacio ilimitado, como uBlock Origin, guardan su primer dato sin que se lea antes todo lo guardado |
 | `kiwi-eventos-sin-tarea-de-estadistica` | Quita una tarea que se programaba por cada evento de extensión y solo servía para estadísticas |
 
+**Agregado el 26 de diciembre** (INFORME 10.66): la protección contra el rastreo de Helium, el límite de cuadros por segundo y un uBlock Origin más ligero. Son 9 parches y van en la compilación siguiente.
+
 **Para después de la 159:**
 
 | Idea | Por qué espera |
@@ -250,7 +252,7 @@ Apagar las opciones de realidad virtual no bastaba. Chromium mete siempre un mó
 | Lista de certificados revocados (CRLSet) dentro del APK | Hoy no la tenemos, porque se quitó el actualizador de componentes de Google. Incluirla en cada versión evita consultar a un servidor |
 | Integridad del flujo de control (CFI), como Vanadium | Es la protección más fuerte que nos falta. Kromite y Titanium no la usan en Android: puede cerrar la app en casos raros y hay que probarla sola |
 | WebGPU apagado, aislamiento por origen y permiso de JavaScript rápido por sitio | Kromite ya los tiene con una licencia compatible. Cambian cómo se ven o cuánta memoria usan algunas páginas |
-| Apagar la plataforma de segmentación | Clasifica el uso dentro del teléfono y aquí ya no sirve. Kromite la quita con un parche grande |
+| Quitar del APK la plataforma de segmentación | Desde INFORME 10.65 ya está apagada. Quitar su código ahorraría espacio, pero Kromite lo hace con un parche grande |
 
 **Se descarta:**
 
@@ -278,6 +280,8 @@ Pedida por Osmin el 25 de diciembre: una interfaz sencilla y ligera, que sirva e
 - **Panel lateral de pestañas:** un solo archivo, `BareVerticalTabsDrawer.java`, de 1850 líneas, repartido en 10 parches. Trae lista o cuadrícula, se abre del lado izquierdo o del derecho y cierra pestañas al deslizarlas. Se adaptó sin su logo ni su ventana de vidrio, y se conectó a nuestros ajustes.
 - **Barra centrada:** no hizo falta. Chromium 159 ya centra el nombre del sitio con la interfaz limpia encendida.
 - **Licencia:** BSD de 3 cláusulas, compatible con GPL-3.0. Su aviso de derechos va dentro del archivo y el crédito está en el parche. Se revisó que no viniera de Titanium ni de Palladium, que son GPL-2.0.
+
+Lo que sigue después de estas 3 etapas está en [PLAN-LIGERO-Y-EXTRAS.md](PLAN-LIGERO-Y-EXTRAS.md).
 
 ## 10. Cierre
 

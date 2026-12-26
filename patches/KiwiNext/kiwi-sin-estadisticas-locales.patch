@@ -1,0 +1,115 @@
+description: Kiwi NXT - apaga las estadisticas de uso que el navegador guardaba en el telefono aunque nadie las recibe: los archivos BrowserMetrics, que Chromium 159 enciende siempre en Android, y la plataforma de segmentacion, que mira como se usa el navegador para adivinar que tipo de usuario eres y elegir que promociones de Google mostrar. Tambien borra lo que guardaron versiones anteriores. Ahorra escrituras y la memoria compartida que se apartaba para cada pagina. No cambia el panel Rendimiento de Kiwi NXT DevKit, que mide con el protocolo de depuracion
+author: Kiwi NXT
+
+---
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -1813,9 +1813,11 @@
+           EnrollClient();
+ #endif
+ 
++      // Kiwi NXT: nobody receives these statistics, so they are not written to
++      // the storage of the phone and no memory is set aside for them.
+       InstantiatePersistentHistograms(
+           metrics_dir,
+-          /*persistent_histograms_enabled=*/true,
++          /*persistent_histograms_enabled=*/false,
+           /*storage=*/kPersistentHistogramStorageMappedFile);
+     } else {
+       DUMP_WILL_BE_NOTREACHED();
+--- a/chrome/browser/segmentation_platform/chrome_browser_main_extra_parts_segmentation_platform.cc
++++ b/chrome/browser/segmentation_platform/chrome_browser_main_extra_parts_segmentation_platform.cc
+@@ -4,13 +4,33 @@
+ 
+ #include "chrome/browser/segmentation_platform/chrome_browser_main_extra_parts_segmentation_platform.h"
+ 
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/location.h"
++#include "base/path_service.h"
++#include "base/task/thread_pool.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/segmentation_platform/segmentation_platform_service_factory.h"
+ #include "chrome/browser/segmentation_platform/ukm_database_client.h"
++#include "chrome/common/chrome_constants.h"
++#include "chrome/common/chrome_paths.h"
+ #include "components/segmentation_platform/public/local_state_helper.h"
+ #include "components/segmentation_platform/public/segmentation_platform_service.h"
+ 
++namespace {
++
++// Kiwi NXT: deletes what older versions stored about how the browser is used.
++void DeleteStoredUsage(const base::FilePath& path) {
++  base::ThreadPool::PostTask(
++      FROM_HERE,
++      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
++       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++      base::GetDeletePathRecursivelyCallback(path));
++}
++
++}  // namespace
++
+ void ChromeBrowserMainExtraPartsSegmentationPlatform::PreCreateThreads() {
+   segmentation_platform::LocalStateHelper::GetInstance().Initialize(
+       g_browser_process->local_state());
+@@ -33,6 +53,14 @@
+   // the client requests segment the platform is ready with results.
+   segmentation_platform::SegmentationPlatformServiceFactory::GetForProfile(
+       profile);
++
++  DeleteStoredUsage(
++      profile->GetPath().Append(chrome::kSegmentationPlatformStorageDirName));
++  base::FilePath user_data_dir;
++  if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir)) {
++    DeleteStoredUsage(
++        user_data_dir.Append(FILE_PATH_LITERAL("segmentation_platform")));
++  }
+ }
+ 
+ void ChromeBrowserMainExtraPartsSegmentationPlatform::PostMainMessageLoopRun() {
+--- a/components/metrics/persistent_histograms.cc
++++ b/components/metrics/persistent_histograms.cc
+@@ -274,14 +274,13 @@
+ void PersistentHistogramsCleanup(const base::FilePath& metrics_dir) {
+   base::FilePath spare_file = GetSpareFilePath(metrics_dir);
+ 
+-  // Schedule the creation of a "spare" file for use on the next run.
++  // Kiwi NXT: these statistics are off, so there is no next run to create a
++  // "spare" file for. This deletes the one that older versions left.
+   base::ThreadPool::PostDelayedTask(
+       FROM_HERE,
+       {base::MayBlock(), base::TaskPriority::LOWEST,
+        base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN},
+-      base::BindOnce(
+-          base::IgnoreResult(&base::GlobalHistogramAllocator::CreateSpareFile),
+-          std::move(spare_file), kAllocSize),
++      base::GetDeleteFileCallback(std::move(spare_file)),
+       base::Seconds(kSpareFileCreateDelaySeconds));
+ 
+ #if BUILDFLAG(IS_WIN)
+--- a/components/segmentation_platform/public/features.cc
++++ b/components/segmentation_platform/public/features.cc
+@@ -11,17 +11,14 @@
+ 
+ namespace segmentation_platform::features {
+ 
++// Kiwi NXT: off. It guesses what kind of user this is, from how the browser is
++// used, to choose which Google promotions to show. Nothing here needs it.
+ BASE_FEATURE(kSegmentationPlatformFeature,
+              "SegmentationPlatform",
+-             base::FEATURE_ENABLED_BY_DEFAULT);
+-
+-BASE_FEATURE(kSegmentationPlatformUkmEngine,
+-
+-#if BUILDFLAG(IS_CHROMEOS)
+              base::FEATURE_DISABLED_BY_DEFAULT);
+-#else
+-             base::FEATURE_ENABLED_BY_DEFAULT);
+-#endif
++
++// Kiwi NXT: off, because it is the database that the above feeds on.
++BASE_FEATURE(kSegmentationPlatformUkmEngine, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kSegmentationPlatformAdaptiveToolbarV2Feature,
+              base::FEATURE_ENABLED_BY_DEFAULT);

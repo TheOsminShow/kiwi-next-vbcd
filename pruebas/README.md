@@ -20,6 +20,7 @@ Corren a la vez, menos `red` y `rendimiento` del DevKit: miden tiempos, así que
 | `arbol` | `kn-actualizar-arbol.sh`: cambia parches de la base, de Kiwi y flags sobre un árbol de mentira ya compilado, y lo compara con el mismo árbol hecho de cero |
 | `tramo` | Que el árbol terminado se guarde si alcanza el tiempo |
 | `ublock` | La propuesta semanal de uBlock Origin nuevo |
+| `ublock-navegador` | uBlock Origin con los cambios de Kiwi NXT en un Chrome 138 de verdad: que bloquee y esconda como siempre, y que descubra a los rastreadores disfrazados |
 | `extensiones` | Que las extensiones no desaparezcan: compila las funciones reales de los parches y las corre sobre carpetas con el enlace que usa Android, con el Chromium original como control |
 | `actualizaciones` | Que **Buscar actualizaciones** acierte: compila la clase del parche que compara el APK instalado con las releases y la corre con 16 casos (versión nueva, versiones de prueba, APK sin publicar, respuestas raras) |
 | `devkit` | 256 comprobaciones del DevKit, Tamper Dev y Kiwi NXT Tienda en un Chromium de verdad. La Tienda se prueba con tiendas simuladas: no entra a las reales |
@@ -31,6 +32,7 @@ Corren a la vez, menos `red` y `rendimiento` del DevKit: miden tiempos, así que
 - Java, `apksigner` y un `android.jar`: el SDK de Android, o en Ubuntu `sudo apt install default-jdk-headless apksigner android-sdk-platform-23`.
 - Para `extensiones`: `g++` (`sudo apt install g++`).
 - Para `devkit`: Node y un Chromium 158. `npx playwright install chromium` dentro de `pruebas/devkit` lo baja. Si ya tienes uno, pon su ruta en la variable `CHROMIUM`.
+- Para `ublock-navegador`: Node, y un Chrome 138, el último que acepta extensiones MV2. Lo baja solo (170 MB). Si ya tienes uno, pon su ruta en `CHROMIUM_MV2`.
 - Internet la primera vez, para `bundletool`, `org.json`, los scripts de la base y 2 archivos de Chromium. Quedan en `~/.cache/kiwi-next`.
 
 Ninguna usa tu llave, tus secretos ni tu repositorio de GitHub: las llaves de prueba se crean al momento y se borran al final.
@@ -39,4 +41,4 @@ Ninguna usa tu llave, tus secretos ni tu repositorio de GitHub: las llaves de pr
 
 - La compilación completa de Chromium y cómo se comporta el navegador en un teléfono.
 - Que `ninja` recompile bien después de `kn-actualizar-arbol.sh`: necesita un árbol de Chromium. Se prueba con compilaciones de verdad.
-- uBlock Origin dentro del navegador: el Chromium de escritorio ya no carga extensiones MV2.
+- uBlock Origin junto con nuestro motor: su prueba usa un Chrome sin parches y una imitación de lo que contesta el navegador.

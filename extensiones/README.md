@@ -9,7 +9,7 @@ Kiwi NXT trae instaladas **Kiwi NXT DevKit**, **Kiwi NXT Tienda**, **Tamper Dev*
 | Kiwi NXT DevKit | 0.2.1 | `daeaildgcdpanmpafgjopdcddbljnclm` | carpeta `kiwi-devkit/` |
 | Kiwi NXT Tienda | 0.2.0 | `hcjdabmnhcdmbbbhgpengebklglfamnc` | carpeta `kiwi-tienda/` |
 | Tamper Dev | 2.1.0 | `daaabidocimgmoahfgmiekilfmenicke` | `tamper-dev-mv3.zip` (tu versión MV3) |
-| uBlock Origin | 1.78.2 | `bncimfmgabhhplnbdohifclfceoimpjo` | `ublock-origin.zip` (`uBlock0_1.78.2.chromium.zip` de sus releases, sin cambios) |
+| uBlock Origin | 1.78.2 | `bncimfmgabhhplnbdohifclfceoimpjo` | `ublock-origin.zip` (`uBlock0_1.78.2.chromium.zip` de sus releases, con los 2 cambios de `cambios/`) |
 
 **Cómo se comporta:**
 1. La primera vez que abres el navegador, las instala solas (unos segundos después de arrancar).
@@ -33,7 +33,19 @@ Si GitHub no deja que Actions abra pull requests, el flujo deja la rama lista y 
 
 La lista y las llaves fijas están en `incluidas.json`. A Tamper Dev se le agregan su licencia (Apache 2.0, de Tamper Chrome de Google) y un aviso con el crédito (`licencias/`), y se le quitan los 3 archivos `es5` que solo cargan navegadores viejos: su zip baja de 542 KB a 304 KB.
 
-**uBlock Origin** va tal como lo publica su autor (GPL-3.0, ya trae su `LICENSE.txt`). Solo se le agrega la `key` al manifest y un aviso (`KIWI-NXT-NOTICE.txt`) que dice ese cambio y dónde está su código. Trae sus listas de fábrica, incluidas las de **malware** (*Online Malicious URL Blocklist* y la de riesgos, *Badware risks*), y las actualiza solo. Pesa unos 4 MB: es lo que más crece el APK. La lista de **phishing** (*Phishing URL Blocklist*) queda apagada como la deja uBlock, porque es grande y gasta memoria. Quien la quiera: panel de uBlock > ⚙ > **Listas de filtros** > **Malware y seguridad** > marcarla > **Aplicar cambios**. Para phishing también están AdGuard DNS, Quad9 y otros en Ajustes > Privacidad > **Usar DNS seguro** ([cuál elegir](../docs/DNS-SEGURO.md)).
+**uBlock Origin** parte del zip que publica su autor (GPL-3.0, ya trae su `LICENSE.txt`). El zip se guarda sin tocar, y al armar el parche se le ponen la `key`, el permiso `dns` y los 2 cambios de la carpeta `cambios/`, tomados de Helium:
+
+| Cambio | Qué da |
+|---|---|
+| `ublock-rastreadores-disfrazados.patch` | Descubre a los rastreadores que se hacen pasar por parte del sitio, como ya hace uBlock en Firefox. Se apaga en los ajustes de uBlock |
+| `ublock-mas-ligero.patch` | Esconde los anuncios con menos trabajo: el navegador le dice qué nombres nuevos aparecieron en la página |
+
+- Los dos necesitan que el navegador les ayude (parches `proteccion-2` y `rendimiento-2`), y solo le contesta al uBlock Origin que viene incluido. En otro navegador, uBlock trabaja como siempre.
+- Si una versión nueva de uBlock no acepta un cambio, `07-extensiones-incluidas.py` se detiene y dice cuál. Se corrige ese `.patch`, o se quita de la lista `cambios` de `incluidas.json`.
+- Si solo cambia un `.patch` y no la versión, el navegador también reinstala la extensión. Tus filtros se conservan.
+- Se prueba en un navegador de verdad con `./pruebas/correr.sh ublock-navegador`.
+
+Lleva un aviso (`KIWI-NXT-NOTICE.txt`) que dice estos cambios y dónde está su código. Trae sus listas de fábrica, incluidas las de **malware** (*Online Malicious URL Blocklist* y la de riesgos, *Badware risks*), y las actualiza solo. Pesa unos 4 MB: es lo que más crece el APK. La lista de **phishing** (*Phishing URL Blocklist*) queda apagada como la deja uBlock, porque es grande y gasta memoria. Quien la quiera: panel de uBlock > ⚙ > **Listas de filtros** > **Malware y seguridad** > marcarla > **Aplicar cambios**. Para phishing también están AdGuard DNS, Quad9 y otros en Ajustes > Privacidad > **Usar DNS seguro** ([cuál elegir](../docs/DNS-SEGURO.md)).
 
 ## Kiwi NXT Tienda (`kiwi-tienda.zip`)
 

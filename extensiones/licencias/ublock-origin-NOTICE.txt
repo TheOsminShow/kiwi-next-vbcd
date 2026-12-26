@@ -4,7 +4,18 @@ https://github.com/gorhill/uBlock
 
 Licencia: GNU General Public License v3.0 (ver LICENSE.txt en esta misma carpeta).
 
-Kiwi NXT incluye esta extension tal como la publica su autor
-(uBlock0_<version>.chromium.zip de sus releases de GitHub), con un solo cambio:
-se agrego "key" al manifest.json para que su ID no cambie entre versiones de
-Kiwi NXT. Codigo fuente: https://github.com/gorhill/uBlock
+Kiwi NXT incluye esta extension a partir de uBlock0_<version>.chromium.zip, de los
+releases de su autor en GitHub, con estos cambios:
+
+1. manifest.json: se agrego "key", para que su ID no cambie entre versiones de
+   Kiwi NXT, y el permiso "dns", que pide el cambio 2.
+2. js/vapi-background-ext.js y js/vapi-background-dns.js (nuevo): descubre los
+   rastreadores disfrazados. Es el codigo de uBlock Origin para Firefox, adaptado
+   por Helium.
+3. js/contentscript.js: trabaja menos en cada pagina. Es de Helium.
+
+Los cambios 2 y 3 vienen de https://github.com/imputnet/uBlock (GPL-3.0). Estan en
+la carpeta extensiones/cambios/ de https://github.com/TheOsminShow/Kiwi-Next-VbCd
+Codigo fuente original: https://github.com/gorhill/uBlock
+
+Los problemas que veas en Kiwi NXT reportalos a Kiwi NXT, no a uBlock Origin.

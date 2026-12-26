@@ -1,0 +1,618 @@
+description: Kiwi NXT - pantalla "Video y audio" en Ajustes, con el interruptor "Seguir sonando con la pantalla apagada", desactivado de fabrica. Con el, un video que esta sonando sigue al apagar la pantalla o al abrir otra app u otra pestana, y la pagina no se entera de que dejo de verse, porque muchos sitios se pausan solos. El motor si lo sabe: la imagen se detiene a los 10 segundos y se ahorra la misma bateria. Se aplica al abrir el navegador. La idea de que el sitio no se entere es de Bare Browser 2.3.0 (https://github.com/BareBrowser/bare-browser); el codigo es propio
+author: Kiwi NXT
+
+---
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -708,6 +708,7 @@
+   "java/res/xml/google_services_preferences.xml",
+   "java/res/xml/homepage_preferences.xml",
+   "java/res/xml/kiwi_bar_buttons_preferences.xml",
++  "java/res/xml/kiwi_media_preferences.xml",
+   "java/res/xml/kiwi_tab_view_preferences.xml",
+   "java/res/xml/legal_information_preferences.xml",
+   "java/res/xml/main_preferences.xml",
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -816,6 +816,8 @@
+   "java/src/org/chromium/chrome/browser/media/AutoPipPermissionDialogView.java",
+   "java/src/org/chromium/chrome/browser/media/DocumentPictureInPictureActivity.java",
+   "java/src/org/chromium/chrome/browser/media/FullscreenVideoPictureInPictureController.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiBackgroundAudio.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiMediaSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/media/MediaCaptureDevicesDispatcherAndroid.java",
+   "java/src/org/chromium/chrome/browser/media/MediaCaptureNotificationServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/media/MediaLauncherActivity.java",
+--- /dev/null
++++ b/chrome/android/java/res/xml/kiwi_media_preferences.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_background_audio"
++        android:title="@string/kiwi_background_audio_title"
++        android:summary="@string/kiwi_background_audio_summary"
++        android:persistent="false" />
++
++</PreferenceScreen>
+--- a/chrome/android/java/res/xml/main_preferences.xml
++++ b/chrome/android/java/res/xml/main_preferences.xml
+@@ -116,14 +116,19 @@
+         android:order="29"
+         android:title="@string/menu_downloads"/>
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:fragment="org.chromium.chrome.browser.media.KiwiMediaSettingsFragment"
++        android:key="kiwi_media"
++        android:order="30"
++        android:title="@string/kiwi_media_title"/>
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:fragment="org.chromium.chrome.browser.tracing.settings.DeveloperSettings"
+         android:key="developer"
+-        android:order="30"
++        android:order="31"
+         android:title="Developer options"/>
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:fragment="org.chromium.chrome.browser.about_settings.AboutChromeSettings"
+         android:key="about_chrome"
+-        android:order="31"
++        android:order="32"
+         android:title="@string/prefs_about_chrome"/>
+ 
+ </PreferenceScreen>
+--- a/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
+@@ -74,6 +74,7 @@
+ import org.chromium.chrome.browser.language.GlobalAppLocaleController;
+ import org.chromium.chrome.browser.lifetime.ApplicationLifetime;
+ import org.chromium.chrome.browser.locale.LocaleManager;
++import org.chromium.chrome.browser.media.KiwiBackgroundAudio;
+ import org.chromium.chrome.browser.media.MediaCaptureNotificationServiceImpl;
+ import org.chromium.chrome.browser.media.MediaViewerUtils;
+ import org.chromium.chrome.browser.metrics.LaunchMetrics;
+@@ -293,6 +294,7 @@
+ 
+         // Kiwi NXT: every process takes this from the command line when it starts.
+         KiwiNightColors.applyToCommandLine();
++        KiwiBackgroundAudio.applyToCommandLine();
+ 
+         DeviceUtils.updateDeviceSpecificUserAgentSwitch(ContextUtils.getApplicationContext());
+         // ChromeLifetimeController is pure Java and safe to initialize pre-native. It is
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiBackgroundAudio.java
+@@ -0,0 +1,45 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.media;
++
++import org.chromium.base.CommandLine;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++
++/**
++ * Kiwi NXT: the sound of videos goes on with the screen off, in another app or in another tab. The
++ * pages read it from a command line switch when their process starts, so a change needs the browser
++ * to be reopened.
++ */
++@NullMarked
++public class KiwiBackgroundAudio {
++    // Same as blink::switches::kKiwiBackgroundAudio.
++    private static final String BACKGROUND_AUDIO_SWITCH = "kiwi-background-audio";
++
++    // What the browser started with.
++    private static @Nullable Boolean sEnabledInUse;
++
++    private KiwiBackgroundAudio() {}
++
++    /** Whether the user turned it on. */
++    public static boolean isEnabled() {
++        return KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_BACKGROUND_AUDIO);
++    }
++
++    /** Tells the pages about the chosen option. Must run before the native library starts. */
++    public static void applyToCommandLine() {
++        if (sEnabledInUse != null) return;
++
++        sEnabledInUse = isEnabled();
++        if (sEnabledInUse) CommandLine.getInstance().appendSwitch(BACKGROUND_AUDIO_SWITCH);
++    }
++
++    /** Whether the browser has to be opened again to apply the chosen option. */
++    public static boolean isChangePending() {
++        return sEnabledInUse != null && sEnabledInUse != isEnabled();
++    }
++}
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiMediaSettingsFragment.java
+@@ -0,0 +1,71 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.media;
++
++import android.os.Bundle;
++
++import org.chromium.base.supplier.MonotonicObservableSupplier;
++import org.chromium.base.supplier.ObservableSuppliers;
++import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.lifetime.KiwiRestartPrompt;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
++import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
++import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
++import org.chromium.components.browser_ui.settings.SettingsUtils;
++
++/** Kiwi NXT: the options for the videos and the music of websites. */
++@NullMarked
++public class KiwiMediaSettingsFragment extends ChromeBaseSettingsFragment {
++    private static final String PREF_BACKGROUND_AUDIO = "kiwi_background_audio";
++
++    private final SettableMonotonicObservableSupplier<String> mPageTitle =
++            ObservableSuppliers.createMonotonic();
++
++    @Override
++    public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++        SettingsUtils.addPreferencesFromResource(this, R.xml.kiwi_media_preferences);
++        mPageTitle.set(getString(R.string.kiwi_media_title));
++
++        ChromeSwitchPreference backgroundAudio =
++                (ChromeSwitchPreference) findPreference(PREF_BACKGROUND_AUDIO);
++        backgroundAudio.setChecked(KiwiBackgroundAudio.isEnabled());
++        backgroundAudio.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiPreferences.setEnabled(
++                            ChromePreferenceKeys.KIWI_BACKGROUND_AUDIO, (boolean) newValue);
++                    return true;
++                });
++    }
++
++    @Override
++    public void onDestroy() {
++        super.onDestroy();
++        KiwiRestartPrompt.onSettingsDestroyed(this, KiwiBackgroundAudio.isChangePending());
++    }
++
++    @Override
++    public MonotonicObservableSupplier<String> getPageTitle() {
++        return mPageTitle;
++    }
++
++    @Override
++    public @AnimationType int getAnimationType() {
++        return AnimationType.PROPERTY;
++    }
++
++    @Override
++    public @Nullable String getMainMenuKey() {
++        return "kiwi_media";
++    }
++
++    public static final ChromeBaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new ChromeBaseSearchIndexProvider(
++                    KiwiMediaSettingsFragment.class.getName(), R.xml.kiwi_media_preferences);
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/MainSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/MainSettings.java
+@@ -134,6 +134,7 @@
+     static final String PREF_ACCESSIBILITY = "accessibility";
+     static final String PREF_CONTENT_SETTINGS = "content_settings";
+     static final String PREF_LANGUAGES = "languages";
++    static final String PREF_KIWI_MEDIA = "kiwi_media";
+     static final String PREF_ABOUT_CHROME = "about_chrome";
+ 
+     // Tag for Fragment backstack entry loading the search results into the display fragment.
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
+@@ -54,6 +54,7 @@
+ import org.chromium.chrome.browser.language.settings.LanguageSettings;
+ import org.chromium.chrome.browser.language.settings.NeverTranslateListFragment;
+ import org.chromium.chrome.browser.language.settings.SelectLanguageFragment;
++import org.chromium.chrome.browser.media.KiwiMediaSettingsFragment;
+ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
+ import org.chromium.chrome.browser.night_mode.settings.KiwiAdvancedDarkModeFragment;
+ import org.chromium.chrome.browser.night_mode.settings.ThemeSettingsFragment;
+@@ -364,6 +365,7 @@
+         registerMapping("/appearance", AppearanceSettingsFragment.class);
+         registerMapping("/bookmarkBar", BookmarkBarSettingsFragment.class);
+         registerMapping("/kiwiBarButtons", KiwiBarButtonsSettingsFragment.class);
++        registerMapping("/kiwiMedia", KiwiMediaSettingsFragment.class);
+         registerMapping("/kiwiTabView", KiwiTabViewSettingsFragment.class);
+         registerMapping("/theme", ThemeSettingsFragment.class);
+         registerMapping("/kiwiAdvancedDarkMode", KiwiAdvancedDarkModeFragment.class);
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsIconFactory.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsIconFactory.java
+@@ -97,6 +97,9 @@
+                             MainSettings.PREF_DOWNLOADS,
+                             new RowIcon(R.drawable.settings_download_24dp, IconColor.NEUTRAL)),
+                     Map.entry(
++                            MainSettings.PREF_KIWI_MEDIA,
++                            new RowIcon(R.drawable.ic_headphones_24dp, IconColor.NEUTRAL)),
++                    Map.entry(
+                             MainSettings.PREF_ACCESSIBILITY,
+                             new RowIcon(R.drawable.settings_accessibility_24dp, IconColor.NEUTRAL)),
+                     Map.entry(
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
+@@ -33,6 +33,7 @@
+ import org.chromium.chrome.browser.homepage.settings.HomepageSettings;
+ import org.chromium.chrome.browser.image_descriptions.ImageDescriptionsSettings;
+ import org.chromium.chrome.browser.language.settings.LanguageSettings;
++import org.chromium.chrome.browser.media.KiwiMediaSettingsFragment;
+ import org.chromium.chrome.browser.night_mode.settings.KiwiAdvancedDarkModeFragment;
+ import org.chromium.chrome.browser.night_mode.settings.ThemeSettingsFragment;
+ import org.chromium.chrome.browser.prefetch.settings.PreloadPagesSettingsFragment;
+@@ -147,6 +148,7 @@
+                     ThemeSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     KiwiAdvancedDarkModeFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     DownloadSettings.SEARCH_INDEX_DATA_PROVIDER,
++                    KiwiMediaSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     DeveloperSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     TracingSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     TracingCategoriesSettings.SEARCH_INDEX_DATA_PROVIDER);
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -530,6 +530,7 @@
+             "Chrome.InAppUpdate.RestartBackoffTimestamp";
+ 
+     // Kiwi NXT: own settings. Read them through KiwiPreferences, which holds the default values.
++    public static final String KIWI_BACKGROUND_AUDIO = "Chrome.Kiwi.BackgroundAudio";
+     public static final String KIWI_BAR_ALWAYS_VISIBLE = "Chrome.Kiwi.BarAlwaysVisible";
+     public static final String KIWI_BAR_BUTTON_EXTRA = "Chrome.Kiwi.BarButtonExtra";
+     public static final String KIWI_BAR_BUTTON_HOME = "Chrome.Kiwi.BarButtonHome";
+@@ -1324,6 +1325,7 @@
+                 IN_APP_UPDATE_FAILURE_BACKOFF_TIMESTAMP,
+                 IN_APP_UPDATE_RESTART_BACKOFF_TIMESTAMP,
+                 IS_CHROME_DEFAULT_SEARCH_ENGINE_GOOGLE,
++                KIWI_BACKGROUND_AUDIO,
+                 KIWI_BAR_ALWAYS_VISIBLE,
+                 KIWI_BAR_BUTTON_EXTRA,
+                 KIWI_BAR_BUTTON_HOME,
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -2477,6 +2477,15 @@
+       <message name="IDS_KIWI_DOWNLOAD_APP_FAILED" desc="Short message shown when the app that had to download a file did not open.">
+         The app could not be opened. The file will be downloaded here.
+       </message>
++      <message name="IDS_KIWI_MEDIA_TITLE" desc="Title of the settings screen with the options for the videos and the music of websites. [CHAR_LIMIT=32]">
++        Video and audio
++      </message>
++      <message name="IDS_KIWI_BACKGROUND_AUDIO_TITLE" desc="Title of the switch that lets the sound of videos go on when the screen is off or the user is in another app.">
++        Keep playing with the screen off
++      </message>
++      <message name="IDS_KIWI_BACKGROUND_AUDIO_SUMMARY" desc="Summary of the switch that lets the sound of videos go on when the screen is off or the user is in another app.">
++        The sound of a video goes on when you turn off the screen or open another app or tab. The picture stops, to save battery. You can pause it from the notification.
++      </message>
+       <message name="IDS_AUTO_OPEN_PDF_ENABLED_WITH_APP_DESCRIPTION" desc="Description for preference that allows another app to automatically open a pdf after download completion if the download is triggered by an external app.">
+         Downloaded PDFs automatically open with <ph name="APP_NAME">%1$s<ex>Drive PDF Viewer</ex></ph>
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,9 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1975924192434674726">El sonido de un video sigue al apagar la pantalla o al abrir otra app u otra pestaña. La imagen se detiene, para ahorrar batería. Puedes pausarlo desde la notificación.</translation>
++<translation id="5847935525875924729">Seguir sonando con la pantalla apagada</translation>
++<translation id="203829566065470245">Video y audio</translation>
+ <translation id="4395046225063499646">No se pudo abrir la app. El archivo se descargará aquí.</translation>
+ <translation id="7476184123172822481">Este navegador</translation>
+ <translation id="3703621559210515473">Descargar con</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,9 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1975924192434674726">El sonido de un video sigue al apagar la pantalla o al abrir otra app u otra pestaña. La imagen se detiene, para ahorrar batería. Puedes pausarlo desde la notificación.</translation>
++<translation id="5847935525875924729">Seguir sonando con la pantalla apagada</translation>
++<translation id="203829566065470245">Video y audio</translation>
+ <translation id="4395046225063499646">No se pudo abrir la app. El archivo se descargará aquí.</translation>
+ <translation id="7476184123172822481">Este navegador</translation>
+ <translation id="3703621559210515473">Descargar con</translation>
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -4059,6 +4059,7 @@
+       blink::switches::kDisableBackForwardCacheForWebSockets,
+       blink::switches::kBlinkSettings,
+       blink::switches::kDarkModeSettings,
++      blink::switches::kKiwiBackgroundAudio,
+       blink::switches::kDefaultTileWidth,
+       blink::switches::kDefaultTileHeight,
+       blink::switches::kDisableImageAnimationResync,
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -180,6 +180,10 @@
+ // Specifies the flags passed to JS engine.
+ const char kJavaScriptFlags[] = "js-flags";
+ 
++// Kiwi NXT: the sound of videos goes on when the page is not visible: with the
++// screen off, in another app or in another tab (see KiwiBackgroundAudio.java).
++const char kKiwiBackgroundAudio[] = "kiwi-background-audio";
++
+ // Used to communicate managed policy for WebAudioBypassOutputBuffering.  This
+ // feature is typically controlled by a RuntimeEnabledFeature, but requires an
+ // enterprise policy override.
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -52,6 +52,7 @@
+ BLINK_COMMON_EXPORT extern const char kIntensiveWakeUpThrottlingPolicy[];
+ BLINK_COMMON_EXPORT extern const char kLegacyTechReportPolicyEnabled[];
+ BLINK_COMMON_EXPORT extern const char kJavaScriptFlags[];
++BLINK_COMMON_EXPORT extern const char kKiwiBackgroundAudio[];
+ BLINK_COMMON_EXPORT extern const char kMaxUntiledLayerHeight[];
+ BLINK_COMMON_EXPORT extern const char kMaxUntiledLayerWidth[];
+ BLINK_COMMON_EXPORT extern const char kDisableBlobUrlPartitioning[];
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -276,6 +276,7 @@
+ #include "third_party/blink/renderer/core/html/html_style_element.h"
+ #include "third_party/blink/renderer/core/html/html_title_element.h"
+ #include "third_party/blink/renderer/core/html/html_unknown_element.h"
++#include "third_party/blink/renderer/core/html/media/kiwi_background_audio.h"
+ #include "third_party/blink/renderer/core/html/media/lazy_load_media_observer.h"
+ #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
+ #include "third_party/blink/renderer/core/html/nesting_level_incrementer.h"
+@@ -2388,6 +2389,12 @@
+ }
+ 
+ bool Document::hidden() const {
++  // Kiwi NXT: this is what the scripts see. The engine asks IsPageVisible(), so
++  // it still saves the same battery as with any other hidden page.
++  if (data_->kiwi_plays_in_background_ && GetFrame() &&
++      load_event_progress_ < kUnloadVisibilityChangeInProgress) {
++    return false;
++  }
+   return !IsPageVisible();
+ }
+ 
+@@ -2407,20 +2414,28 @@
+     // tab and update the visibility state.
+     return;
+   }
+-  DispatchEvent(*Event::CreateBubble(event_type_names::kVisibilitychange));
+-  // Also send out the deprecated version until it can be removed.
+-  DispatchEvent(
+-      *Event::CreateBubble(event_type_names::kWebkitvisibilitychange));
++  // Kiwi NXT: decided once, when the page stops being visible, and kept until it
++  // is visible again. This way the next song of a list can start too.
++  const bool was_playing_in_background = data_->kiwi_plays_in_background_;
++  data_->kiwi_plays_in_background_ =
++      !IsPageVisible() && (was_playing_in_background ||
++                           KiwiShouldKeepPlayingInBackground(*this));
++  if (!was_playing_in_background && !data_->kiwi_plays_in_background_) {
++    DispatchEvent(*Event::CreateBubble(event_type_names::kVisibilitychange));
++    // Also send out the deprecated version until it can be removed.
++    DispatchEvent(
++        *Event::CreateBubble(event_type_names::kWebkitvisibilitychange));
++  }
+ 
+   if (IsPageVisible())
+     GetDocumentAnimations().MarkAnimationsCompositorPending();
+ 
+-  if (hidden() && canvas_font_cache_)
++  if (!IsPageVisible() && canvas_font_cache_)
+     canvas_font_cache_->PruneAll();
+ 
+   InteractiveDetector* interactive_detector = InteractiveDetector::From(*this);
+   if (interactive_detector) {
+-    interactive_detector->OnPageHiddenChanged(hidden());
++    interactive_detector->OnPageHiddenChanged(!IsPageVisible());
+   }
+ 
+   GetViewTransitions().DidChangeVisibilityState();
+@@ -4849,7 +4864,8 @@
+ 
+   // This must be queried before |load_event_progress_| is changed to
+   // kUnloadVisibilityChangeInProgress because that would change the result.
+-  bool page_visible = IsPageVisible();
++  // Kiwi NXT: what matters is what the scripts were told (see hidden()).
++  bool page_visible = !hidden();
+   load_event_progress_ = kUnloadVisibilityChangeInProgress;
+   if (page_visible) {
+     // Dispatch visibilitychange event, but don't bother doing
+--- a/third_party/blink/renderer/core/dom/document_data.h
++++ b/third_party/blink/renderer/core/dom/document_data.h
+@@ -37,6 +37,10 @@
+   }
+ 
+  private:
++  // Kiwi NXT: the page is not visible, but it goes on playing sound and its
++  // scripts were not told. Many websites pause when they find out.
++  bool kiwi_plays_in_background_ = false;
++
+   // Mojo remote used to determine if the document has permission to access
+   // storage or not.
+   HeapMojoRemote<mojom::blink::PermissionService> permission_service_;
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -518,6 +518,7 @@
+   "media/html_media_element.h",
+   "media/html_media_element_controls_list.cc",
+   "media/html_media_element_controls_list.h",
++  "media/kiwi_background_audio.h",
+   "media/html_video_element.cc",
+   "media/html_video_element.h",
+   "media/lazy_load_media_observer.cc",
+--- a/third_party/blink/renderer/core/html/media/html_media_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
+@@ -33,6 +33,7 @@
+ 
+ #include "base/auto_reset.h"
+ #include "base/check_is_test.h"
++#include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/feature_list.h"
+ #include "base/memory/ptr_util.h"
+@@ -48,6 +49,7 @@
+ #include "services/media_session/public/mojom/media_session.mojom-blink.h"
+ #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
+ #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-shared.h"
+ #include "third_party/blink/public/platform/modules/mediastream/web_media_stream.h"
+ #include "third_party/blink/public/platform/task_type.h"
+@@ -80,6 +82,7 @@
+ #include "third_party/blink/renderer/core/html/media/autoplay_policy.h"
+ #include "third_party/blink/renderer/core/html/media/html_media_element_controls_list.h"
+ #include "third_party/blink/renderer/core/html/media/html_video_element.h"
++#include "third_party/blink/renderer/core/html/media/kiwi_background_audio.h"
+ #include "third_party/blink/renderer/core/html/media/media_controls.h"
+ #include "third_party/blink/renderer/core/html/media/media_error.h"
+ #include "third_party/blink/renderer/core/html/media/media_fragment_uri_parser.h"
+@@ -5637,4 +5640,24 @@
+ STATIC_ASSERT_ENUM(WebMediaPlayer::kReadyStateHaveEnoughData,
+                    HTMLMediaElement::kHaveEnoughData);
+ 
++bool KiwiShouldKeepPlayingInBackground(Document& document) {
++  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
++          switches::kKiwiBackgroundAudio)) {
++    return false;
++  }
++
++  const DocumentElementSetMap& map = DocumentToElementSetMap();
++  auto it = map.find(&document);
++  if (it == map.end()) {
++    return false;
++  }
++  for (const auto& element : *it->value) {
++    if (element && !element->paused() && element->HasAudio() &&
++        element->EffectiveMediaVolume() > 0) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ }  // namespace blink
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/media/kiwi_background_audio.h
+@@ -0,0 +1,19 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_MEDIA_KIWI_BACKGROUND_AUDIO_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_MEDIA_KIWI_BACKGROUND_AUDIO_H_
++
++namespace blink {
++
++class Document;
++
++// Kiwi NXT: whether the user chose that the sound goes on when the page is not
++// visible, and `document` is playing something that can be heard. Defined in
++// html_media_element.cc, which knows the players of each document.
++bool KiwiShouldKeepPlayingInBackground(Document& document);
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_MEDIA_KIWI_BACKGROUND_AUDIO_H_
+--- a/third_party/blink/renderer/core/layout/layout_object.cc
++++ b/third_party/blink/renderer/core/layout/layout_object.cc
+@@ -5031,7 +5031,8 @@
+     return false;
+   }
+   // Suspend animations when the page is not visible.
+-  if (GetDocument().hidden()) {
++  // Kiwi NXT: also if its scripts do not know it (see Document::hidden()).
++  if (!GetDocument().IsPageVisible()) {
+     return false;
+   }
+   // If we're not in a window (i.e., we're dormant from being in a background
+--- a/third_party/blink/renderer/core/view_transition/view_transition.cc
++++ b/third_party/blink/renderer/core/view_transition/view_transition.cc
+@@ -348,7 +348,8 @@
+   }
+ 
+   // Resume rendering, and finalize the rest of the state.
+-  if (creation_type_ == CreationType::kForSnapshot && document_->hidden()) {
++  if (creation_type_ == CreationType::kForSnapshot &&
++      !document_->IsPageVisible()) {
+     if (rendering_paused_scope_) {
+       rendering_paused_scope_->SetDelayUntilVisibilityChange();
+     }
+--- a/third_party/blink/renderer/core/view_transition/view_transition_supplement.cc
++++ b/third_party/blink/renderer/core/view_transition/view_transition_supplement.cc
+@@ -179,7 +179,9 @@
+     element_transitions_.insert(&element, transition);
+   }
+ 
+-  if (document.hidden()) {
++  // Kiwi NXT: a page that is not visible draws nothing, so the transition would
++  // wait in vain, even if its scripts do not know it (see Document::hidden()).
++  if (!document.IsPageVisible()) {
+     transition->SkipTransition(
+         ViewTransition::PromiseResponse::kRejectInvalidState,
+         ViewTransitionSkipReason::kDocumentHidden);
+@@ -192,7 +194,7 @@
+ }
+ 
+ void ViewTransitionSupplement::DidChangeVisibilityState() {
+-  if (document_->hidden() && document_transition_) {
++  if (!document_->IsPageVisible() && document_transition_) {
+     document_transition_->SkipTransition(
+         ViewTransition::PromiseResponse::kRejectInvalidState,
+         ViewTransitionSkipReason::kDocumentHidden);
+@@ -207,7 +209,7 @@
+   }
+ 
+   document_->GetFrame()->GetLocalFrameHostRemote().OnViewTransitionOptInChanged(
+-      (document_->domWindow()->HasBeenRevealed() && !document_->hidden())
++      (document_->domWindow()->HasBeenRevealed() && document_->IsPageVisible())
+           ? cross_document_opt_in_
+           : mojom::blink::ViewTransitionSameOriginOptIn::kDisabled);
+ }
+--- a/third_party/blink/renderer/platform/media/web_media_player_impl.cc
++++ b/third_party/blink/renderer/platform/media/web_media_player_impl.cc
+@@ -72,6 +72,7 @@
+ #include "net/http/http_request_headers.h"
+ #include "net/url_request/url_request_job.h"
+ #include "services/device/public/mojom/battery_monitor.mojom-blink.h"
++#include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/public/common/thread_safe_browser_interface_broker_proxy.h"
+ #include "third_party/blink/public/platform/cross_variant_mojo_util.h"
+ #include "third_party/blink/public/platform/web_audio_source_provider_impl.h"
+@@ -168,7 +169,7 @@
+ 
+ bool IsBackgroundSuspendEnabled(const WebMediaPlayerImpl* wmpi) {
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+-          switches::kDisableBackgroundMediaSuspend)) {
++          ::switches::kDisableBackgroundMediaSuspend)) {
+     return false;
+   }
+   return wmpi->IsBackgroundMediaSuspendEnabled();
+@@ -571,7 +572,7 @@
+   // If we're supposed to force video overlays, then make sure that they're
+   // enabled all the time.
+   always_enable_overlays_ = base::CommandLine::ForCurrentProcess()->HasSwitch(
+-      switches::kForceVideoOverlays);
++      ::switches::kForceVideoOverlays);
+ 
+   if (base::FeatureList::IsEnabled(media::kOverlayFullscreenVideo))
+     overlay_mode_ = OverlayMode::kUseAndroidOverlay;
+@@ -3752,6 +3753,12 @@
+   // If suspending background video, pause any video that's not unlocked to play
+   // in the background.
+   if (is_background_suspend_enabled) {
++    // Kiwi NXT: all of them are unlocked if the user chose it. The picture stops
++    // after a few seconds (see DisableVideoTrackIfNeeded()).
++    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++            switches::kKiwiBackgroundAudio)) {
++      return !preserve_audio;
++    }
+     return !preserve_audio || (IsResumeBackgroundVideosEnabled() &&
+                                !allow_background_video_playback_);
+   }

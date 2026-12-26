@@ -7,7 +7,9 @@ Lee extensiones/incluidas.json. Por cada extension:
   3. Si se pide, quita los scripts "nomodule" (copias es5 que solo cargan
      navegadores viejos; Chromium ya no las usa).
   4. Agrega archivos (licencia, aviso).
-  5. La empaca en .zip y la guarda en base64 en
+  5. Si se pide, le aplica los cambios de Kiwi NXT (extensiones/cambios/*.patch) y
+     le agrega los permisos que necesitan.
+  6. La empaca en .zip y la guarda en base64 en
      patches/KiwiNext/kiwi-extensiones-incluidas-datos.patch, que crea
      chrome/browser/extensions/kiwi_extensiones_incluidas_datos.cc.
 El codigo que las instala esta en kiwi-extensiones-incluidas.patch.
@@ -28,7 +30,9 @@ import json
 import os
 import posixpath
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,6 +100,37 @@ def quitar_nomodule(archivos):
     return quitados
 
 
+def aplicar_cambios(nombre, archivos, parches):
+    """Aplica los parches de extensiones/cambios/. Tienen que entrar exactos: si no, se detiene."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for parche in parches:
+            texto = open(os.path.join(EXT, 'cambios', parche), encoding='utf-8').read()
+            rutas = re.findall(r'^\+\+\+ b/(\S+)', texto, re.M)
+            for ruta in rutas:
+                if ruta in archivos:
+                    destino = os.path.join(tmp, *ruta.split('/'))
+                    os.makedirs(os.path.dirname(destino), exist_ok=True)
+                    open(destino, 'wb').write(archivos[ruta])
+            r = subprocess.run(['patch', '-p1', '-F0', '--no-backup-if-mismatch', '-d', tmp],
+                               input=texto.encode(), capture_output=True)
+            if r.returncode:
+                fallar('%s: el cambio extensiones/cambios/%s no entra en esta version. Hay que adaptarlo.\n%s' % (
+                    nombre, parche, (r.stdout + r.stderr).decode(errors='replace').strip()))
+            for ruta in rutas:
+                archivos[ruta] = open(os.path.join(tmp, *ruta.split('/')), 'rb').read()
+
+
+def huella_de_cambios(conf):
+    """Cambia cuando cambia algo de lo que Kiwi NXT le agrega: asi llega tambien a quien ya
+    tiene esa misma version. Vacia si la extension va sin cambios de codigo."""
+    if not conf.get('cambios'):
+        return ''
+    h = hashlib.sha256(json.dumps(conf.get('permisos', [])).encode())
+    for parche in conf['cambios']:
+        h.update(open(os.path.join(EXT, 'cambios', parche), 'rb').read())
+    return h.hexdigest()[:12]
+
+
 def preparar(conf):
     archivos = leer_archivos(conf)
     try:
@@ -105,13 +140,18 @@ def preparar(conf):
     llave = conf['key']
     if manifest.get('key') not in (None, llave):
         fallar(conf['nombre'] + ': su manifest ya trae otra "key" distinta a la de incluidas.json')
-    if manifest.get('key') != llave:
+    cambio = manifest.get('key') != llave
+    if cambio:
         nuevo = {}
         for k, v in manifest.items():
             nuevo[k] = v
             if k == 'version':
                 nuevo['key'] = llave
         manifest = nuevo
+    faltan = [p for p in conf.get('permisos', []) if p not in manifest.get('permissions', [])]
+    if faltan:
+        manifest['permissions'] = manifest.get('permissions', []) + faltan
+    if cambio or faltan:
         archivos['manifest.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
     for k in ('name', 'version', 'manifest_version'):
         if k not in manifest:
@@ -119,12 +159,14 @@ def preparar(conf):
     if not re.fullmatch(r'\d+(\.\d+){0,3}', str(manifest['version'])):
         fallar(conf['nombre'] + ': version no valida: ' + str(manifest['version']))
     quitados = quitar_nomodule(archivos) if conf.get('quitar_nomodule') else []
+    aplicar_cambios(conf['nombre'], archivos, conf.get('cambios', []))
     for destino, origen in conf.get('agregar', {}).items():
         archivos[destino] = open(os.path.join(EXT, origen), 'rb').read()
     return {
         'nombre': conf['nombre'],
         'id': id_de_llave(llave),
         'version': str(manifest['version']),
+        'cambios': huella_de_cambios(conf),
         'archivos': archivos,
         'quitados': quitados,
     }
@@ -181,7 +223,7 @@ def generar_cc(extensiones):
         l.append('')
     l += ['}  // namespace', '', 'std::vector<ExtensionIncluida> ExtensionesIncluidas() {', '  return {']
     for e in extensiones:
-        l.append('      {"%s", "%s", "%s"},' % (e['id'], e['version'], e['nombre'].replace('"', '\\"')))
+        l.append('      {"%s", "%s", "%s",\n       "%s"},' % (e['id'], e['version'], e['nombre'].replace('"', '\\"'), e['cambios']))
     l += ['  };', '}', '', 'std::string ZipBase64DeExtensionIncluida(std::string_view id) {']
     for i, e in enumerate(extensiones):
         l += ['  if (id == "%s") {' % e['id'], '    return Unir(kZip%d);' % i, '  }']
@@ -206,7 +248,7 @@ def generar_parche(extensiones):
 
 
 def leer_parche_actual():
-    """Saca del parche guardado: {id: (version, nombre, {ruta: bytes})}."""
+    """Saca del parche guardado: {id: (version, cambios, {ruta: bytes})}."""
     if not os.path.exists(PARCHE):
         return None
     texto = open(PARCHE, encoding='utf-8').read()
@@ -216,13 +258,13 @@ def leer_parche_actual():
     for m in re.finditer(r'constexpr std::array<const char\*, \d+> kZip(\d+) = \{\{\n(.*?)\n\}\};', cc, re.S):
         b64 = ''.join(re.findall(r'"([A-Za-z0-9+/=]*)"', m.group(2)))
         zips[int(m.group(1))] = base64.b64decode(b64)
-    lista = re.findall(r'\{"([a-p]{32})", "([^"]*)", "((?:[^"\\]|\\.)*)"\},', cc)
+    lista = re.findall(r'\{"([a-p]{32})", "([^"]*)", "(?:[^"\\]|\\.)*",\s+"([0-9a-f]*)"\},', cc)
     ids_zip = re.findall(r'if \(id == "([a-p]{32})"\) \{\n    return Unir\(kZip(\d+)\);', cc)
     resultado = {}
     for ident, n in ids_zip:
-        version, nombre = next(((v, no) for i, v, no in lista if i == ident), ('?', '?'))
+        version, cambios = next(((v, c) for i, v, c in lista if i == ident), ('?', '?'))
         with zipfile.ZipFile(io.BytesIO(zips[int(n)])) as z:
-            resultado[ident] = (version, nombre, {i.filename: z.read(i) for i in z.infolist()})
+            resultado[ident] = (version, cambios, {i.filename: z.read(i) for i in z.infolist()})
     return resultado
 
 
@@ -249,9 +291,11 @@ def main():
         for e in extensiones:
             if e['id'] not in actual:
                 continue
-            version, nombre, archivos = actual[e['id']]
+            version, cambios, archivos = actual[e['id']]
             if version != e['version']:
                 problemas.append('%s: el parche tiene la version %s y la extension la %s' % (e['nombre'], version, e['version']))
+            if cambios != e['cambios']:
+                problemas.append('%s: cambio algo en extensiones/cambios/ o en sus permisos' % e['nombre'])
             if archivos != e['archivos']:
                 distintos = sorted(set(archivos) ^ set(e['archivos']) | {r for r in archivos if r in e['archivos'] and archivos[r] != e['archivos'][r]})
                 problemas.append('%s: cambiaron %d archivo(s), por ejemplo %s' % (e['nombre'], len(distintos), ', '.join(distintos[:3])))
