@@ -1,0 +1,2446 @@
+description: Kiwi NXT - interruptor "Reproductor con gestos" en Ajustes > Video y audio, desactivado de fabrica. Con el, un video a pantalla completa se ve con controles propios: deslizar a los lados para moverse por el video, a la izquierda para el brillo y a la derecha para el volumen, dos toques para saltar 10 segundos, mantener el dedo para ir al doble, pellizcar para acercar y deslizar hacia abajo para cerrar. Tambien trae velocidad, subtitulos, ventana flotante, llenar la pantalla, girar y bloquear los toques. Un boton regresa el reproductor del sitio, y si el sitio no suelta el video se le devuelve solo. Mientras esta apagado no corre nada en las paginas. Adaptado de Bare Browser 2.3.0 (https://github.com/BareBrowser/bare-browser), licencia BSD de 3 clausulas, Copyright 2026 Bare contributors. Quedan fuera sus descargas de video, su limite de calidad y su copia de los subtitulos del sitio. No quita la proteccion de ningun video
+author: Kiwi NXT
+
+---
+--- a/chrome/android/BUILD.gn
++++ b/chrome/android/BUILD.gn
+@@ -2848,6 +2848,7 @@
+       "java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java",
+       "java/src/org/chromium/chrome/browser/media/AutoPictureInPicturePermissionController.java",
+       "java/src/org/chromium/chrome/browser/media/DocumentPictureInPictureActivity.java",
++      "java/src/org/chromium/chrome/browser/media/KiwiPlayerBridge.java",
+       "java/src/org/chromium/chrome/browser/media/MediaCaptureDevicesDispatcherAndroid.java",
+       "java/src/org/chromium/chrome/browser/media/PictureInPictureActivity.java",
+       "java/src/org/chromium/chrome/browser/media/PictureInPictureBoundsCacheBridge.java",
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -400,6 +400,16 @@
+   "java/res/drawable/kiwi_menu_translate.xml",
+   "java/res/drawable/kiwi_menu_windows.xml",
+   "java/res/drawable/kiwi_menu_zoom.xml",
++  "java/res/drawable/kiwi_player_back_10.xml",
++  "java/res/drawable/kiwi_player_captions.xml",
++  "java/res/drawable/kiwi_player_fill.xml",
++  "java/res/drawable/kiwi_player_fit.xml",
++  "java/res/drawable/kiwi_player_forward_10.xml",
++  "java/res/drawable/kiwi_player_lock.xml",
++  "java/res/drawable/kiwi_player_pip.xml",
++  "java/res/drawable/kiwi_player_rotate.xml",
++  "java/res/drawable/kiwi_player_site_player.xml",
++  "java/res/drawable/kiwi_player_unlock.xml",
+   "java/res/drawable/lens_camera_icon.xml",
+   "java/res/drawable/long_screenshot.xml",
+   "java/res/drawable/material_ic_check_24dp.xml",
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -818,6 +818,10 @@
+   "java/src/org/chromium/chrome/browser/media/FullscreenVideoPictureInPictureController.java",
+   "java/src/org/chromium/chrome/browser/media/KiwiBackgroundAudio.java",
+   "java/src/org/chromium/chrome/browser/media/KiwiMediaSettingsFragment.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiPlayer.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiPlayerBridge.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiPlayerScripts.java",
++  "java/src/org/chromium/chrome/browser/media/KiwiPlayerView.java",
+   "java/src/org/chromium/chrome/browser/media/MediaCaptureDevicesDispatcherAndroid.java",
+   "java/src/org/chromium/chrome/browser/media/MediaCaptureNotificationServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/media/MediaLauncherActivity.java",
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_back_10.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M480,880Q405,880 339.5,851.5Q274,823 225.5,774.5Q177,726 148.5,660.5Q120,595 120,520L200,520Q200,637 281.5,718.5Q363,800 480,800Q597,800 678.5,718.5Q760,637 760,520Q760,403 678.5,321.5Q597,240 480,240L474,240L536,302L480,360L320,200L480,40L536,98L474,160L480,160Q555,160 620.5,188.5Q686,217 734.5,265.5Q783,314 811.5,379.5Q840,445 840,520Q840,595 811.5,660.5Q783,726 734.5,774.5Q686,823 620.5,851.5Q555,880 480,880ZM360,640L360,460L300,460L300,400L420,400L420,640L360,640ZM500,640Q483,640 471.5,628.5Q460,617 460,600L460,440Q460,423 471.5,411.5Q483,400 500,400L580,400Q597,400 608.5,411.5Q620,423 620,440L620,600Q620,617 608.5,628.5Q597,640 580,640L500,640ZM520,580L560,580L560,460L520,460L520,580Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_captions.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M19,4H5c-1.11,0 -2,0.9 -2,2v12c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM11,11H9.5v-0.5h-2v3h2V13H11v1c0,0.55 -0.45,1 -1,1H7c-0.55,0 -1,-0.45 -1,-1v-4c0,-0.55 0.45,-1 1,-1h3c0.55,0 1,0.45 1,1v1zM18,11h-1.5v-0.5h-2v3h2V13H18v1c0,0.55 -0.45,1 -1,1h-3c-0.55,0 -1,-0.45 -1,-1v-4c0,-0.55 0.45,-1 1,-1h3c0.55,0 1,0.45 1,1v1z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_fill.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M5 19V14H7V17H10V19H5ZM5 10V5H10V7H7V10H5ZM14 19V17H17V14H19V19H14ZM17 10V7H14V5H19V10H17Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_fit.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M5 8H8V5H10V10H5V8ZM8 16H5V14H10V19H8V16ZM14 19H16V16H19V14H14V19ZM16 5V8H19V10H14V5H16Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_forward_10.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M360,640L360,460L300,460L300,400L420,400L420,640L360,640ZM500,640Q483,640 471.5,628.5Q460,617 460,600L460,440Q460,423 471.5,411.5Q483,400 500,400L580,400Q597,400 608.5,411.5Q620,423 620,440L620,600Q620,617 608.5,628.5Q597,640 580,640L500,640ZM520,580L560,580L560,460L520,460L520,580ZM480,880Q405,880 339.5,851.5Q274,823 225.5,774.5Q177,726 148.5,660.5Q120,595 120,520Q120,445 148.5,379.5Q177,314 225.5,265.5Q274,217 339.5,188.5Q405,160 480,160L486,160L424,98L480,40L640,200L480,360L424,302L486,240L480,240Q363,240 281.5,321.5Q200,403 200,520Q200,637 281.5,718.5Q363,800 480,800Q597,800 678.5,718.5Q760,637 760,520L840,520Q840,595 811.5,660.5Q783,726 734.5,774.5Q686,823 620.5,851.5Q555,880 480,880Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_lock.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,400Q160,367 183.5,343.5Q207,320 240,320L280,320L280,240Q280,157 338.5,98.5Q397,40 480,40Q563,40 621.5,98.5Q680,157 680,240L680,320L720,320Q753,320 776.5,343.5Q800,367 800,400L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM240,800L720,800L720,400L240,400L240,800ZM480,680Q513,680 536.5,656.5Q560,633 560,600Q560,567 536.5,543.5Q513,520 480,520Q447,520 423.5,543.5Q400,567 400,600Q400,633 423.5,656.5Q447,680 480,680ZM360,320L600,320L600,240Q600,190 565,155Q530,120 480,120Q430,120 395,155Q360,190 360,240L360,320Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_pip.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M160,800Q127,800 103.5,776.5Q80,753 80,720L80,240Q80,207 103.5,183.5Q127,160 160,160L800,160Q833,160 856.5,183.5Q880,207 880,240L880,720Q880,753 856.5,776.5Q833,800 800,800L160,800ZM160,720L800,720L800,240L160,240L160,720ZM440,520L760,520L760,280L440,280L440,520Z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_rotate.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M16.48,2.52c3.27,1.55 5.61,4.72 5.97,8.48h1.5C23.44,4.84 18.29,0 12,0l-0.66,0.03 3.81,3.81 1.33,-1.32zM10.23,1.75c-0.59,-0.59 -1.54,-0.59 -2.12,0L1.75,8.11c-0.59,0.59 -0.59,1.54 0,2.12l12.02,12.02c0.59,0.59 1.54,0.59 2.12,0l6.36,-6.36c0.59,-0.59 0.59,-1.54 0,-2.12L10.23,1.75zM14.83,21.19L2.81,9.17l6.36,-6.36 12.02,12.02 -6.36,6.36zM7.52,21.48C4.25,19.94 1.91,16.76 1.55,13H0.05C0.56,19.16 5.71,24 12,24l0.66,-0.03 -3.81,-3.81 -1.33,1.32z"/>
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_site_player.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M19,19H5V5h7V3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2v-7h-2v7zM14,3v2h3.59l-9.83,9.83 1.41,1.41L19,6.41V10h2V3h-7z" />
++</vector>
+--- /dev/null
++++ b/chrome/android/java/res/drawable/kiwi_player_unlock.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,400Q160,367 183.5,343.5Q207,320 240,320L600,320L600,240Q600,190 565,155Q530,120 480,120Q430,120 395,155Q360,190 360,240L280,240Q280,157 338.5,98.5Q397,40 480,40Q563,40 621.5,98.5Q680,157 680,240L680,320L720,320Q753,320 776.5,343.5Q800,367 800,400L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM240,800L720,800L720,400L240,400L240,800ZM480,680Q513,680 536.5,656.5Q560,633 560,600Q560,567 536.5,543.5Q513,520 480,520Q447,520 423.5,543.5Q400,567 400,600Q400,633 423.5,656.5Q447,680 480,680Z"/>
++</vector>
+--- a/chrome/android/java/res/xml/kiwi_media_preferences.xml
++++ b/chrome/android/java/res/xml/kiwi_media_preferences.xml
+@@ -12,4 +12,10 @@
+         android:summary="@string/kiwi_background_audio_summary"
+         android:persistent="false" />
+ 
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_player"
++        android:title="@string/kiwi_player_title"
++        android:summary="@string/kiwi_player_summary"
++        android:persistent="false" />
++
+ </PreferenceScreen>
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+@@ -196,6 +196,7 @@
+ import org.chromium.chrome.browser.magic_stack.HomeModulesConfigManager;
+ import org.chromium.chrome.browser.magic_stack.ModuleDelegate.ModuleType;
+ import org.chromium.chrome.browser.magic_stack.ModuleRegistry;
++import org.chromium.chrome.browser.media.KiwiPlayer;
+ import org.chromium.chrome.browser.metrics.AndroidSessionDurationsServiceState;
+ import org.chromium.chrome.browser.metrics.LaunchMetrics;
+ import org.chromium.chrome.browser.metrics.MainIntentBehaviorMetrics;
+@@ -680,6 +681,9 @@
+     private @Nullable TabUndoBarController mUndoBarPopupController;
+     // Kiwi NXT: exists only while it is on screen.
+     private @Nullable KiwiTabPanel mKiwiTabPanel;
++
++    // Kiwi NXT: waits for the videos in full screen. It does nothing until the user turns it on.
++    private @Nullable KiwiPlayer mKiwiPlayer;
+     private @MonotonicNonNull LayoutManagerChrome mLayoutManager;
+     private @MonotonicNonNull ViewGroup mContentContainer;
+     private @Nullable ToolbarControlContainer mControlContainer;
+@@ -1782,6 +1786,7 @@
+             var originalProfile = profileProvider.getOriginalProfile();
+             new NavigationPredictorBridge(
+                     originalProfile, getLifecycleDispatcher(), this::isWarmOnResume);
++            mKiwiPlayer = new KiwiPlayer(this, getFullscreenManager());
+ 
+             if (NtpCustomizationUtils.isNtpThemeCustomizationEnabled() && !isIncognitoWindow()) {
+                 CrossDeviceThemeTracker themeTracker =
+@@ -5767,6 +5772,7 @@
+     @SuppressWarnings("NullAway")
+     public void onDestroyInternal() {
+         if (mKiwiTabPanel != null) mKiwiTabPanel.destroy();
++        if (mKiwiPlayer != null) mKiwiPlayer.destroy();
+ 
+         if (mPrefChangeRegistrar != null) {
+             mPrefChangeRegistrar.destroy();
+--- a/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiMediaSettingsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiMediaSettingsFragment.java
+@@ -24,6 +24,7 @@
+ @NullMarked
+ public class KiwiMediaSettingsFragment extends ChromeBaseSettingsFragment {
+     private static final String PREF_BACKGROUND_AUDIO = "kiwi_background_audio";
++    private static final String PREF_PLAYER = "kiwi_player";
+ 
+     private final SettableMonotonicObservableSupplier<String> mPageTitle =
+             ObservableSuppliers.createMonotonic();
+@@ -42,6 +43,14 @@
+                             ChromePreferenceKeys.KIWI_BACKGROUND_AUDIO, (boolean) newValue);
+                     return true;
+                 });
++
++        ChromeSwitchPreference player = (ChromeSwitchPreference) findPreference(PREF_PLAYER);
++        player.setChecked(KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_PLAYER));
++        player.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiPreferences.setEnabled(ChromePreferenceKeys.KIWI_PLAYER, (boolean) newValue);
++                    return true;
++                });
+     }
+ 
+     @Override
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiPlayer.java
+@@ -0,0 +1,422 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// Adapted from BarePlayerController.java, of Bare Browser
++// (https://github.com/BareBrowser/bare-browser):
++//
++// BSD 3-Clause License
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++package org.chromium.chrome.browser.media;
++
++import android.app.Activity;
++import android.content.pm.ActivityInfo;
++import android.content.res.Configuration;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++import android.view.ViewGroup;
++
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import org.chromium.base.Callback;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.fullscreen.FullscreenManager;
++import org.chromium.chrome.browser.fullscreen.FullscreenOptions;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.tab.Tab;
++import org.chromium.content_public.browser.WebContents;
++import org.chromium.ui.widget.Toast;
++
++/**
++ * Kiwi NXT: controls with gestures for the videos in full screen. It is off until the user turns it
++ * on in Settings.
++ *
++ * <p>When a page goes to full screen, this looks for the video that it shows, leaves it alone on
++ * the screen and puts the controls over it. The page goes on playing it: nothing is downloaded and
++ * no protection is touched. If there is no video, or the page does not let go of it, the player of
++ * the website stays as it was. The rest of the time this only waits for the full screen, and the
++ * pages do not run anything of it.
++ */
++@NullMarked
++public class KiwiPlayer implements FullscreenManager.Observer, KiwiPlayerView.Delegate {
++    // The page may need a moment to build its full screen.
++    private static final int FIRST_LOOK_MS = 150;
++    private static final int NEXT_LOOK_MS = 400;
++    private static final int LOOKS = 3;
++    // How long the page has to leave the video alone before it gets it back.
++    private static final int GIVE_UP_MS = 1600;
++    // The video draws once more when it changes size.
++    private static final int SETTLE_MS = 300;
++    private static final int TAKEN_BACK_MS = 3000;
++    private static final int UPDATE_MS = 500;
++    private static final int UPDATE_WITHOUT_CONTROLS_MS = 2000;
++    private static final int PIP_CHECK_MS = 800;
++    private static final int SITE_PLAYER_SWITCH_MS = 2000;
++
++    private final Activity mActivity;
++    private final FullscreenManager mFullscreenManager;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++
++    private final Callback<Boolean> mFullscreenObserver = this::onFullscreenChanged;
++    private final Runnable mUpdateRunnable = this::update;
++    private final Runnable mGiveUpRunnable = () -> stop(/* leavesFullscreen= */ false);
++
++    // The page in full screen, and the frame that has the video.
++    private @Nullable Tab mTab;
++    private @Nullable WebContents mWebContents;
++    private int mFrameId;
++    private @Nullable KiwiPlayerView mView;
++    private boolean mIsLooking;
++    private long mAloneSince;
++    private boolean mIsVideoAlone;
++    // To ignore the answers to what was asked for an earlier video.
++    private int mSession;
++
++    private boolean mIsPlaceInFlight;
++    private @Nullable String mNextPlace;
++    private @Nullable Integer mOrientationBefore;
++
++    // The tab whose video went back to the player of the website, until it leaves full screen.
++    private @Nullable Tab mSitePlayerTab;
++    private long mSitePlayerSince;
++
++    public KiwiPlayer(Activity activity, FullscreenManager fullscreenManager) {
++        mActivity = activity;
++        mFullscreenManager = fullscreenManager;
++        mFullscreenManager.addObserver(this);
++        // The observer is not told when another tab shows up over the one in full screen.
++        mFullscreenManager
++                .getPersistentFullscreenModeSupplier()
++                .addSyncObserver(mFullscreenObserver);
++    }
++
++    public void destroy() {
++        stop(/* leavesFullscreen= */ true);
++        mSitePlayerTab = null;
++        mFullscreenManager.removeObserver(this);
++        mFullscreenManager
++                .getPersistentFullscreenModeSupplier()
++                .removeObserver(mFullscreenObserver);
++    }
++
++    // FullscreenManager.Observer:
++
++    @Override
++    public void onEnterFullscreen(Tab tab, FullscreenOptions options) {
++        WebContents webContents = tab.getWebContents();
++        if (webContents == null
++                || tab == mTab
++                || tab == mSitePlayerTab
++                || !KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_PLAYER)) {
++            return;
++        }
++        stop(/* leavesFullscreen= */ true);
++        mTab = tab;
++        mWebContents = webContents;
++        mIsLooking = true;
++        int session = mSession;
++        mHandler.postDelayed(() -> look(session, LOOKS), FIRST_LOOK_MS);
++    }
++
++    private void onFullscreenChanged(boolean isFullscreen) {
++        if (isFullscreen) return;
++        // Giving the video back can leave full screen for an instant.
++        if (SystemClock.elapsedRealtime() - mSitePlayerSince > SITE_PLAYER_SWITCH_MS) {
++            mSitePlayerTab = null;
++        }
++        stop(/* leavesFullscreen= */ true);
++    }
++
++    // The video:
++
++    /** Looks for the video that the page has in full screen. */
++    private void look(int session, int looks) {
++        if (session != mSession || mWebContents == null || mWebContents.isDestroyed()) return;
++        KiwiPlayerBridge.runInAllFrames(
++                mWebContents,
++                KiwiPlayerScripts.FIND,
++                json -> {
++                    if (session != mSession) return;
++                    Integer frameId = chooseFrame(json);
++                    if (frameId != null) {
++                        take(frameId);
++                    } else if (looks > 1) {
++                        mHandler.postDelayed(() -> look(session, looks - 1), NEXT_LOOK_MS);
++                    } else {
++                        // It is not a video: a game, a picture...
++                        stop(/* leavesFullscreen= */ false);
++                    }
++                });
++    }
++
++    /** Out of the frames that answered with a video, the one where it covers more. */
++    private static @Nullable Integer chooseFrame(String json) {
++        Integer frameId = null;
++        double most = 0;
++        try {
++            JSONArray answers = new JSONArray(json);
++            for (int i = 0; i < answers.length(); i++) {
++                JSONObject answer = answers.getJSONObject(i);
++                double score = answer.getDouble("result");
++                if (score > most) {
++                    most = score;
++                    frameId = answer.getInt("frame");
++                }
++            }
++        } catch (JSONException e) {
++            return null;
++        }
++        return frameId;
++    }
++
++    private void take(int frameId) {
++        // One after another that never gets to be alone counts as one try.
++        if (mView == null || mIsVideoAlone) {
++            mHandler.removeCallbacks(mGiveUpRunnable);
++            mHandler.postDelayed(mGiveUpRunnable, GIVE_UP_MS);
++        }
++        mFrameId = frameId;
++        mIsLooking = false;
++        mIsVideoAlone = false;
++        if (mView == null) {
++            mView = new KiwiPlayerView(mActivity, this);
++            ViewGroup content = mActivity.findViewById(android.R.id.content);
++            content.addView(
++                    mView,
++                    new ViewGroup.LayoutParams(
++                            ViewGroup.LayoutParams.MATCH_PARENT,
++                            ViewGroup.LayoutParams.MATCH_PARENT));
++        }
++        run(KiwiPlayerScripts.ENTER, /* isUserAction= */ true);
++    }
++
++    /** Runs a script and then updates the controls. */
++    private void run(String script, boolean isUserAction) {
++        int session = mSession;
++        runInFrame(
++                script,
++                isUserAction,
++                json -> {
++                    if (session == mSession) update();
++                });
++    }
++
++    private void runInFrame(
++            String script, boolean isUserAction, Callback<String> callback) {
++        if (mWebContents == null || mWebContents.isDestroyed()) return;
++        KiwiPlayerBridge.runInFrame(mWebContents, mFrameId, script, isUserAction, callback);
++    }
++
++    @Override
++    public void update() {
++        mHandler.removeCallbacks(mUpdateRunnable);
++        int session = mSession;
++        runInFrame(
++                KiwiPlayerScripts.STATE,
++                /* isUserAction= */ false,
++                json -> {
++                    if (session == mSession) onState(json);
++                });
++    }
++
++    private void onState(String json) {
++        KiwiPlayerView view = mView;
++        if (view == null || mIsLooking) return;
++        JSONObject state;
++        try {
++            state = new JSONObject(json);
++        } catch (JSONException e) {
++            state = null;
++        }
++        boolean isGone = state == null || state.optBoolean("gone");
++        boolean isAlone = !isGone && state.optBoolean("fullscreen");
++        boolean isLost = !isGone && mIsVideoAlone && !isAlone;
++        if (isLost && SystemClock.elapsedRealtime() - mAloneSince < TAKEN_BACK_MS) {
++            // The page wants its own player. Do not fight over the video.
++            stop(/* leavesFullscreen= */ false);
++            return;
++        }
++        if (isGone || isLost) {
++            // The next video of a list, or the one after an advertisement.
++            mIsLooking = true;
++            int session = mSession;
++            mHandler.postDelayed(() -> look(session, LOOKS), FIRST_LOOK_MS);
++            return;
++        }
++
++        view.update(state);
++        if (isAlone && !mIsVideoAlone) {
++            mIsVideoAlone = true;
++            mAloneSince = SystemClock.elapsedRealtime();
++            mHandler.removeCallbacks(mGiveUpRunnable);
++            mHandler.postDelayed(view::reveal, SETTLE_MS);
++        }
++        mHandler.removeCallbacks(mUpdateRunnable);
++        mHandler.postDelayed(
++                mUpdateRunnable,
++                view.areControlsShown() ? UPDATE_MS : UPDATE_WITHOUT_CONTROLS_MS);
++    }
++
++    /** Takes the controls away and gives the page back as it was. */
++    private void stop(boolean leavesFullscreen) {
++        mSession++;
++        mHandler.removeCallbacksAndMessages(null);
++        if (mView != null) {
++            mView.close();
++            runInFrame(KiwiPlayerScripts.RELEASE, /* isUserAction= */ false, json -> {});
++            mView = null;
++        }
++        if (mOrientationBefore != null) {
++            // Out of full screen, the page can no longer ask for an orientation.
++            mActivity.setRequestedOrientation(
++                    leavesFullscreen
++                            ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
++                            : mOrientationBefore);
++            mOrientationBefore = null;
++        }
++        mTab = null;
++        mWebContents = null;
++        mIsLooking = false;
++        mIsPlaceInFlight = false;
++        mNextPlace = null;
++    }
++
++    // KiwiPlayerView.Delegate:
++
++    @Override
++    public void onClose() {
++        WebContents webContents = mWebContents;
++        stop(/* leavesFullscreen= */ true);
++        if (webContents != null && !webContents.isDestroyed()) webContents.exitFullscreen();
++    }
++
++    @Override
++    public void onUseSitePlayer() {
++        mSitePlayerTab = mTab;
++        mSitePlayerSince = SystemClock.elapsedRealtime();
++        runInFrame(KiwiPlayerScripts.USE_SITE_PLAYER, /* isUserAction= */ true, json -> {});
++        stop(/* leavesFullscreen= */ false);
++    }
++
++    @Override
++    public void onTogglePlay() {
++        run(KiwiPlayerScripts.TOGGLE_PLAY, /* isUserAction= */ true);
++    }
++
++    @Override
++    public void onSeekBy(int seconds) {
++        run(KiwiPlayerScripts.seekBy(seconds), /* isUserAction= */ false);
++    }
++
++    @Override
++    public void onSeekTo(double seconds) {
++        run(KiwiPlayerScripts.seekTo(seconds), /* isUserAction= */ false);
++    }
++
++    @Override
++    public void onRate(double rate) {
++        run(KiwiPlayerScripts.setRate(rate), /* isUserAction= */ false);
++    }
++
++    @Override
++    public void onToggleCaptions() {
++        run(KiwiPlayerScripts.TOGGLE_CAPTIONS, /* isUserAction= */ false);
++    }
++
++    @Override
++    public void onPlace(double scale, double x, double y) {
++        String script = KiwiPlayerScripts.place(scale, x, y);
++        // The fingers move faster than the page. Only the newest place waits for its turn.
++        if (mIsPlaceInFlight) {
++            mNextPlace = script;
++        } else {
++            place(script);
++        }
++    }
++
++    private void place(String script) {
++        mIsPlaceInFlight = true;
++        int session = mSession;
++        runInFrame(
++                script,
++                /* isUserAction= */ false,
++                json -> {
++                    if (session != mSession) return;
++                    mIsPlaceInFlight = false;
++                    String next = mNextPlace;
++                    mNextPlace = null;
++                    if (next != null) place(next);
++                });
++    }
++
++    @Override
++    public void onRotate() {
++        if (mOrientationBefore == null) mOrientationBefore = mActivity.getRequestedOrientation();
++        boolean isLandscape =
++                mActivity.getResources().getConfiguration().orientation
++                        == Configuration.ORIENTATION_LANDSCAPE;
++        mActivity.setRequestedOrientation(
++                isLandscape
++                        ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
++                        : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
++    }
++
++    @Override
++    public void onPip() {
++        int session = mSession;
++        runInFrame(KiwiPlayerScripts.ENTER_PIP, /* isUserAction= */ true, json -> {});
++        mHandler.postDelayed(
++                () -> {
++                    if (session != mSession) return;
++                    runInFrame(
++                            KiwiPlayerScripts.IS_IN_PIP,
++                            /* isUserAction= */ false,
++                            json -> {
++                                if (session != mSession) return;
++                                if ("true".equals(json)) {
++                                    onClose();
++                                } else {
++                                    Toast.makeText(
++                                                    mActivity,
++                                                    R.string.kiwi_player_pip_failed,
++                                                    Toast.LENGTH_SHORT)
++                                            .show();
++                                }
++                            });
++                },
++                PIP_CHECK_MS);
++    }
++}
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiPlayerBridge.java
+@@ -0,0 +1,59 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.media;
++
++import org.jni_zero.JniType;
++import org.jni_zero.NativeMethods;
++
++import org.chromium.base.Callback;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.content_public.browser.WebContents;
++
++/** Kiwi NXT: runs the scripts of the player in the frames of a page. */
++@NullMarked
++class KiwiPlayerBridge {
++    private KiwiPlayerBridge() {}
++
++    /**
++     * Runs a script in every frame, because videos often sit in one from another website.
++     *
++     * @param callback Gets a JSON list of {frame, result}, with the frames that did not answer null.
++     */
++    static void runInAllFrames(WebContents webContents, String script, Callback<String> callback) {
++        KiwiPlayerBridgeJni.get().runInAllFrames(webContents, script, callback);
++    }
++
++    /**
++     * Runs a script in one frame.
++     *
++     * @param isUserAction Whether to tell the frame that the person has just touched it. They did,
++     *     but on the player, and pages only get to do some things after a touch.
++     * @param callback Gets the answer as JSON, or "null".
++     */
++    static void runInFrame(
++            WebContents webContents,
++            int frameId,
++            String script,
++            boolean isUserAction,
++            Callback<String> callback) {
++        KiwiPlayerBridgeJni.get()
++                .runInFrame(webContents, frameId, script, isUserAction, callback);
++    }
++
++    @NativeMethods
++    interface Natives {
++        void runInAllFrames(
++                @JniType("content::WebContents*") WebContents webContents,
++                @JniType("std::u16string") String script,
++                Callback<String> callback);
++
++        void runInFrame(
++                @JniType("content::WebContents*") WebContents webContents,
++                int frameId,
++                @JniType("std::u16string") String script,
++                boolean isUserAction,
++                Callback<String> callback);
++    }
++}
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiPlayerScripts.java
+@@ -0,0 +1,297 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// Adapted from BarePlayerScripts.java, of Bare Browser
++// (https://github.com/BareBrowser/bare-browser):
++//
++// BSD 3-Clause License
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++package org.chromium.chrome.browser.media;
++
++import org.chromium.build.annotations.NullMarked;
++
++import java.util.Locale;
++
++/**
++ * Kiwi NXT: what the player asks to the page. It runs in a world of its own, so the scripts of the
++ * website neither see it nor change it. Each script brings the whole library, because a frame that
++ * never heard of the player has to understand it too.
++ */
++@NullMarked
++class KiwiPlayerScripts {
++    // `video` is the one in the player. `site` is what the website had put in full screen, when it
++    // was not the video itself, to be able to give it back.
++    private static final String LIBRARY =
++            """
++            const kp = window.__kiwiPlayer ||= {video: null, site: null, sheet: null, root: null};
++            if (!kp.all) {
++              // Custom players often keep their video in an open shadow root.
++              kp.all = (root, out) => {
++                if (root.tagName === 'VIDEO') out.push(root);
++                if (root.shadowRoot) kp.all(root.shadowRoot, out);
++                for (const e of root.querySelectorAll('*')) {
++                  if (e.tagName === 'VIDEO') out.push(e);
++                  if (e.shadowRoot) kp.all(e.shadowRoot, out);
++                }
++                return out;
++              };
++              kp.holds = (outer, inner) => {
++                for (let n = inner; n; n = n.parentNode || n.host) if (n === outer) return true;
++                return false;
++              };
++              kp.isFullscreen = (v) => v.matches(':fullscreen');
++              kp.area = (v) => {
++                const r = v.getBoundingClientRect();
++                return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
++                    Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
++              };
++              // How much of the screen it covers, out of the most that its shape allows: a wide
++              // video across a phone held upright covers all it can.
++              kp.cover = (v) => {
++                const r = v.getBoundingClientRect();
++                if (!r.width || !r.height) return 0;
++                const shape = r.width / r.height;
++                return kp.area(v) / Math.max(1, Math.min(innerWidth, innerHeight * shape) *
++                    Math.min(innerHeight, innerWidth / shape));
++              };
++              // The one that somebody is watching: it plays, or else it is the largest.
++              kp.pick = (root) => {
++                let best = null, most = 0;
++                for (const v of kp.all(root, [])) {
++                  const area = kp.area(v);
++                  const score = area + (v.paused ? 0 : 1e9) + (v.readyState ? 1e8 : 0);
++                  if (area > 0 && score > most) { most = score; best = v; }
++                }
++                return best;
++              };
++              kp.captions = () => [...kp.video.textTracks].filter(
++                  (t) => t.kind === 'subtitles' || t.kind === 'captions');
++              // The controls of the browser would show under the ones of the player. This style
++              // only matches in full screen, so they come back by themselves.
++              kp.hideControls = () => {
++                const root = kp.video.getRootNode();
++                if (kp.root === root) return;
++                kp.showControls();
++                kp.sheet = new CSSStyleSheet();
++                kp.sheet.replaceSync('video:fullscreen{object-fit:contain!important}' +
++                    'video:fullscreen::-webkit-media-controls{display:none!important}');
++                root.adoptedStyleSheets = [...root.adoptedStyleSheets, kp.sheet];
++                kp.root = root;
++              };
++              kp.showControls = () => {
++                if (kp.root) {
++                  kp.root.adoptedStyleSheets =
++                      kp.root.adoptedStyleSheets.filter((s) => s !== kp.sheet);
++                }
++                kp.sheet = kp.root = null;
++              };
++              // In full screen, the browser fixes `transform` and `translate`, but it leaves
++              // `scale` and the path of a movement alone.
++              kp.place = (scale, x, y) => {
++                const css = {
++                  'scale': scale,
++                  'offset-path': `path('M0 0 L ${x / scale} ${y / scale}')`,
++                  'offset-distance': '100%',
++                  'offset-rotate': '0deg',
++                  'offset-anchor': '0 0',
++                };
++                for (const name in css) {
++                  if (scale > 1) kp.video.style.setProperty(name, css[name], 'important');
++                  else kp.video.style.removeProperty(name);
++                }
++              };
++              kp.release = () => {
++                if (kp.video) kp.place(1, 0, 0);
++                kp.showControls();
++                kp.video = kp.site = null;
++              };
++            }
++            const v = kp.video;
++            """;
++
++    /** Runs in every frame: chooses the video that is in full screen, if there is one. */
++    static final String FIND =
++            wrap(
++                    """
++                    const top = document.fullscreenElement;
++                    if (!top || top.tagName === 'IFRAME' || top.tagName === 'FRAME') return null;
++                    // The video changes in the middle of a list or after an advertisement: look
++                    // for the new one in all that the website had put in full screen.
++                    if (!kp.site || !kp.site.isConnected || !kp.holds(kp.site, top)) kp.site = null;
++                    const found = kp.pick(kp.site || top);
++                    if (!found) return null;
++                    const alone = kp.isFullscreen(found);
++                    const cover = kp.cover(found);
++                    // A game or some slides with a small video in a corner.
++                    if (!alone && cover < 0.5) return null;
++                    if (!alone && !kp.site) kp.site = top;
++                    if (v && v !== found) kp.place(1, 0, 0);
++                    kp.video = found;
++                    return cover + (alone ? 10 : 0);
++                    """);
++
++    /** Leaves the chosen video alone in full screen, without the controls of the website. */
++    static final String ENTER =
++            wrap(
++                    """
++                    if (!v || !v.isConnected) return false;
++                    kp.hideControls();
++                    if (!kp.isFullscreen(v)) {
++                      v.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
++                    }
++                    return true;
++                    """);
++
++    /** What the controls need to know. */
++    static final String STATE =
++            wrap(
++                    """
++                    if (!v || !v.isConnected) return {gone: true};
++                    let buffered = 0;
++                    for (let i = 0; i < v.buffered.length; i++) {
++                      if (v.buffered.start(i) <= v.currentTime + 1) buffered = v.buffered.end(i);
++                    }
++                    const paused = v.paused || v.ended;
++                    const tracks = kp.captions();
++                    return {
++                      // An advertisement in a video of its own ended, or the next one started.
++                      gone: paused && !!kp.site && kp.all(kp.site, []).some((o) => o !== v &&
++                          !o.paused && o.readyState > 2 && kp.cover(o) > 0.5),
++                      fullscreen: kp.isFullscreen(v),
++                      time: v.currentTime,
++                      duration: isFinite(v.duration) ? v.duration : -1,
++                      buffered,
++                      paused,
++                      ended: v.ended,
++                      rate: v.playbackRate,
++                      captions: tracks.length > 0,
++                      captionsOn: tracks.some((t) => t.mode === 'showing'),
++                      pip: document.pictureInPictureEnabled === true,
++                      videoWidth: v.videoWidth,
++                      videoHeight: v.videoHeight,
++                      windowWidth: innerWidth,
++                      windowHeight: innerHeight,
++                    };
++                    """);
++
++    static final String TOGGLE_PLAY =
++            wrap(
++                    """
++                    if (!v) return;
++                    if (v.paused || v.ended) v.play().catch(() => {});
++                    else v.pause();
++                    """);
++
++    /** Turns on the first subtitles of the video, or turns them all off. */
++    static final String TOGGLE_CAPTIONS =
++            wrap(
++                    """
++                    if (!v) return;
++                    const tracks = kp.captions();
++                    const on = tracks.some((t) => t.mode === 'showing');
++                    for (const t of tracks) if (t.mode === 'showing') t.mode = 'disabled';
++                    if (!on && tracks.length) tracks[0].mode = 'showing';
++                    """);
++
++    /**
++     * Moves the video to the floating window. Some websites ask browsers not to offer it. Here the
++     * person asked for it, so that mark is lifted until the window closes.
++     */
++    static final String ENTER_PIP =
++            wrap(
++                    """
++                    if (!v) return;
++                    if (v.disablePictureInPicture) {
++                      v.disablePictureInPicture = false;
++                      const restore = () => { v.disablePictureInPicture = true; };
++                      v.addEventListener('leavepictureinpicture', restore, {once: true});
++                      v.requestPictureInPicture().catch(restore);
++                    } else {
++                      v.requestPictureInPicture().catch(() => {});
++                    }
++                    """);
++
++    static final String IS_IN_PIP = wrap("return !!v && document.pictureInPictureElement === v;");
++
++    /** Undoes everything that the player changed in the page. */
++    static final String RELEASE = wrap("kp.release();");
++
++    /**
++     * Gives the video back to the player of the website, which goes on in full screen from the same
++     * second. If the video was in full screen on its own, it gets the controls of the browser.
++     */
++    static final String USE_SITE_PLAYER =
++            wrap(
++                    """
++                    const site = kp.site;
++                    kp.release();
++                    if (!v || !site || !site.isConnected || site === v) return;
++                    // Leaving first avoids a black video.
++                    document.exitFullscreen()
++                        .then(() => site.requestFullscreen({navigationUI: 'hide'}))
++                        .catch(() => {});
++                    """);
++
++    private KiwiPlayerScripts() {}
++
++    static String seekBy(int seconds) {
++        return seek("v.currentTime + (" + seconds + ")");
++    }
++
++    static String seekTo(double seconds) {
++        return seek(number(seconds));
++    }
++
++    static String setRate(double rate) {
++        return wrap("if (v) v.playbackRate = " + number(rate) + ";");
++    }
++
++    /** Zooms the video and moves it by some pixels of the page. A scale of 1 shows it whole. */
++    static String place(double scale, double x, double y) {
++        return wrap(
++                "if (v) kp.place(" + number(scale) + ", " + number(x) + ", " + number(y) + ");");
++    }
++
++    private static String seek(String time) {
++        return wrap(
++                "if (v) v.currentTime = Math.max(0, Math.min(v.duration || Infinity, "
++                        + time
++                        + "));");
++    }
++
++    private static String number(double value) {
++        return String.format(Locale.US, "%.3f", value);
++    }
++
++    private static String wrap(String body) {
++        return "(() => {\n" + LIBRARY + body + "\n})()";
++    }
++}
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/media/KiwiPlayerView.java
+@@ -0,0 +1,1056 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// Adapted from BarePlayerView.java, of Bare Browser
++// (https://github.com/BareBrowser/bare-browser):
++//
++// BSD 3-Clause License
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++package org.chromium.chrome.browser.media;
++
++import android.annotation.SuppressLint;
++import android.app.Activity;
++import android.content.Context;
++import android.content.res.ColorStateList;
++import android.content.res.Configuration;
++import android.graphics.Color;
++import android.graphics.drawable.GradientDrawable;
++import android.media.AudioManager;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.util.TypedValue;
++import android.view.DisplayCutout;
++import android.view.GestureDetector;
++import android.view.Gravity;
++import android.view.HapticFeedbackConstants;
++import android.view.MotionEvent;
++import android.view.ScaleGestureDetector;
++import android.view.View;
++import android.view.ViewConfiguration;
++import android.view.ViewGroup;
++import android.view.WindowInsets;
++import android.view.WindowManager;
++import android.widget.FrameLayout;
++import android.widget.ImageButton;
++import android.widget.LinearLayout;
++import android.widget.PopupMenu;
++import android.widget.SeekBar;
++import android.widget.TextView;
++
++import androidx.annotation.DrawableRes;
++import androidx.annotation.IntDef;
++import androidx.annotation.StringRes;
++
++import org.json.JSONObject;
++
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.ui.accessibility.AccessibilityState;
++
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.text.DecimalFormat;
++import java.util.Locale;
++
++/**
++ * Kiwi NXT: the controls of the player, over the video of the page. They take every touch, so that
++ * nothing reaches the player of the website, which is still there behind the video.
++ */
++@NullMarked
++@SuppressLint("ViewConstructor")
++class KiwiPlayerView extends FrameLayout {
++    interface Delegate {
++        /** Asks for the state of the video right now. */
++        void update();
++
++        void onClose();
++
++        void onUseSitePlayer();
++
++        void onPip();
++
++        void onToggleCaptions();
++
++        void onTogglePlay();
++
++        void onSeekBy(int seconds);
++
++        void onSeekTo(double seconds);
++
++        void onRate(double rate);
++
++        /** Zooms the video and moves it by some pixels of the page. */
++        void onPlace(double scale, double x, double y);
++
++        void onRotate();
++    }
++
++    @IntDef({Drag.NONE, Drag.SEEK, Drag.BRIGHTNESS, Drag.VOLUME, Drag.CLOSE})
++    @Retention(RetentionPolicy.SOURCE)
++    private @interface Drag {
++        int NONE = 0;
++        int SEEK = 1;
++        int BRIGHTNESS = 2;
++        int VOLUME = 3;
++        int CLOSE = 4;
++    }
++
++    private static final double[] RATES = {0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3};
++    private static final double HOLD_RATE = 2;
++    private static final int TAP_SECONDS = 10;
++    // Sliding across the whole screen moves this much, or all of a shorter video.
++    private static final int SLIDE_SECONDS = 90;
++    private static final double MAX_SCALE = 4;
++    private static final int SEEK_BAR_STEPS = 1000;
++
++    private static final int HIDE_CONTROLS_MS = 3500;
++    private static final int HIDE_MESSAGE_MS = 700;
++    private static final int HIDE_UNLOCK_MS = 2500;
++    private static final int ADD_UP_TAPS_MS = 900;
++    private static final int FADE_MS = 200;
++
++    private final Activity mActivity;
++    private final Delegate mDelegate;
++    private final AudioManager mAudioManager;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final Runnable mHideControlsRunnable = () -> showControls(false);
++    private final Runnable mHideMessageRunnable;
++    private final Runnable mHideUnlockRunnable;
++    private final Runnable mForgetTapsRunnable = () -> mTapSeconds = 0;
++    private final GestureDetector mGestureDetector;
++    private final ScaleGestureDetector mZoomDetector;
++    private final float mTouchSlop;
++    private final float mBrightnessBefore;
++    private final boolean mCanUsePip;
++
++    private final FrameLayout mControls;
++    private final LinearLayout mTopRow;
++    private final LinearLayout mBottomRows;
++    private final ImageButton mPipButton;
++    private final ImageButton mCaptionsButton;
++    private final ImageButton mPlayButton;
++    private final ImageButton mBackButton;
++    private final ImageButton mForwardButton;
++    private final ImageButton mZoomButton;
++    private final ImageButton mUnlockButton;
++    private final TextView mRateButton;
++    private final TextView mPositionText;
++    private final TextView mDurationText;
++    private final TextView mMessage;
++    private final SeekBar mSeekBar;
++    // Hides how the page rearranges itself until the video is alone.
++    private final View mCurtain;
++
++    private boolean mIsRevealed;
++    private boolean mAreControlsShown;
++    private boolean mIsLocked;
++    private boolean mIsSeekBarHeld;
++
++    // What the page said last.
++    private boolean mIsPaused = true;
++    private double mTime;
++    private double mDuration = -1;
++    private double mRate = 1;
++    private double mPagePixelsPerPixel = 1;
++    private double mPictureWidth;
++    private double mPictureHeight;
++    private double mFillScale = 1;
++
++    private double mScale = 1;
++    private double mShiftX;
++    private double mShiftY;
++
++    // The touch in progress.
++    private @Drag int mDrag;
++    private float mTouchDownX;
++    private float mTouchDownY;
++    private float mDragX;
++    private float mDragY;
++    private float mDragLevel;
++    private double mDragStartTime;
++    private double mDragTime;
++    private boolean mWillClose;
++    private boolean mIsZooming;
++    private boolean mIsHolding;
++    private int mTapSeconds;
++
++    KiwiPlayerView(Activity activity, Delegate delegate) {
++        super(activity);
++        mActivity = activity;
++        mDelegate = delegate;
++        mAudioManager = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
++        mTouchSlop = ViewConfiguration.get(activity).getScaledTouchSlop() * 2;
++        mBrightnessBefore = activity.getWindow().getAttributes().screenBrightness;
++        mCanUsePip = PictureInPicture.isEnabled(activity);
++        // Time goes from left to right in every language.
++        setLayoutDirection(LAYOUT_DIRECTION_LTR);
++
++        mCurtain = new View(activity);
++        mCurtain.setBackgroundColor(Color.BLACK);
++        mCurtain.setAlpha(0f);
++        mCurtain.animate().alpha(1f).setDuration(FADE_MS);
++        addView(mCurtain, fill());
++
++        mControls = new FrameLayout(activity);
++        // Darker at the top and at the bottom, to read the white buttons over a clear picture.
++        mControls.setBackground(
++                new GradientDrawable(
++                        GradientDrawable.Orientation.TOP_BOTTOM,
++                        new int[] {0x8C000000, 0x40000000, 0x40000000, 0x8C000000}));
++        mControls.setVisibility(GONE);
++        mControls.setAlpha(0f);
++        addView(mControls, fill());
++
++        mTopRow = row();
++        addButton(mTopRow, R.drawable.material_ic_close_24dp, R.string.close, delegate::onClose);
++        addSpace(mTopRow);
++        addButton(
++                mTopRow,
++                R.drawable.kiwi_player_site_player,
++                R.string.kiwi_player_site_player,
++                delegate::onUseSitePlayer);
++        mPipButton =
++                addButton(
++                        mTopRow,
++                        R.drawable.kiwi_player_pip,
++                        R.string.kiwi_player_pip,
++                        delegate::onPip);
++        mCaptionsButton =
++                addButton(
++                        mTopRow,
++                        R.drawable.kiwi_player_captions,
++                        R.string.kiwi_player_captions,
++                        delegate::onToggleCaptions);
++        mControls.addView(mTopRow, wide(Gravity.TOP));
++
++        LinearLayout center = row();
++        mBackButton =
++                addButton(
++                        center,
++                        R.drawable.kiwi_player_back_10,
++                        R.string.kiwi_player_back,
++                        () -> skip(-TAP_SECONDS),
++                        /* size= */ 72,
++                        /* iconSize= */ 36);
++        mPlayButton =
++                addButton(
++                        center,
++                        R.drawable.ic_play_arrow_white_24dp,
++                        R.string.accessibility_play,
++                        delegate::onTogglePlay,
++                        /* size= */ 96,
++                        /* iconSize= */ 52);
++        mForwardButton =
++                addButton(
++                        center,
++                        R.drawable.kiwi_player_forward_10,
++                        R.string.kiwi_player_forward,
++                        () -> skip(TAP_SECONDS),
++                        /* size= */ 72,
++                        /* iconSize= */ 36);
++        mControls.addView(
++                center,
++                new LayoutParams(
++                        LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
++
++        LinearLayout timeline = row();
++        mPositionText = addText(timeline, 13);
++        mSeekBar = new SeekBar(activity);
++        mSeekBar.setMax(SEEK_BAR_STEPS);
++        ColorStateList white = ColorStateList.valueOf(Color.WHITE);
++        mSeekBar.setProgressTintList(white);
++        mSeekBar.setThumbTintList(white);
++        mSeekBar.setSecondaryProgressTintList(ColorStateList.valueOf(0x80FFFFFF));
++        mSeekBar.setProgressBackgroundTintList(ColorStateList.valueOf(0x4DFFFFFF));
++        mSeekBar.setOnSeekBarChangeListener(new SeekBarListener());
++        timeline.addView(mSeekBar, new LinearLayout.LayoutParams(0, dp(40), 1f));
++        mDurationText = addText(timeline, 13);
++
++        LinearLayout buttons = row();
++        addButton(
++                buttons,
++                R.drawable.kiwi_player_lock,
++                R.string.kiwi_player_lock,
++                () -> setLocked(true));
++        addSpace(buttons);
++        mRateButton = addText(buttons, 15);
++        mRateButton.setMinHeight(dp(48));
++        mRateButton.setOnClickListener(v -> showRates());
++        mZoomButton =
++                addButton(
++                        buttons,
++                        R.drawable.kiwi_player_fill,
++                        R.string.kiwi_player_fill,
++                        () -> place(isZoomed() ? 1 : mFillScale, 0, 0));
++        addButton(
++                buttons,
++                R.drawable.kiwi_player_rotate,
++                R.string.kiwi_player_rotate,
++                delegate::onRotate);
++
++        mBottomRows = new LinearLayout(activity);
++        mBottomRows.setOrientation(LinearLayout.VERTICAL);
++        mBottomRows.addView(timeline);
++        mBottomRows.addView(buttons);
++        mControls.addView(mBottomRows, wide(Gravity.BOTTOM));
++
++        mUnlockButton =
++                button(
++                        R.drawable.kiwi_player_unlock,
++                        R.string.kiwi_player_unlock,
++                        () -> setLocked(false),
++                        /* size= */ 56,
++                        /* iconSize= */ 26);
++        mUnlockButton.setBackground(rounded(28));
++        mUnlockButton.setVisibility(GONE);
++        LayoutParams unlockParams =
++                new LayoutParams(dp(56), dp(56), Gravity.LEFT | Gravity.CENTER_VERTICAL);
++        unlockParams.leftMargin = dp(24);
++        addView(mUnlockButton, unlockParams);
++
++        // Tells what a gesture does.
++        mMessage = text(18);
++        mMessage.setPadding(dp(18), dp(10), dp(18), dp(10));
++        mMessage.setBackground(rounded(22));
++        mMessage.setVisibility(GONE);
++        LayoutParams messageParams =
++                new LayoutParams(
++                        LayoutParams.WRAP_CONTENT,
++                        LayoutParams.WRAP_CONTENT,
++                        Gravity.TOP | Gravity.CENTER_HORIZONTAL);
++        messageParams.topMargin = dp(72);
++        addView(mMessage, messageParams);
++
++        mHideMessageRunnable = () -> mMessage.setVisibility(GONE);
++        mHideUnlockRunnable = () -> mUnlockButton.setVisibility(GONE);
++        mGestureDetector = new GestureDetector(activity, new GestureListener());
++        mZoomDetector = new ScaleGestureDetector(activity, new ZoomListener());
++        mZoomDetector.setQuickScaleEnabled(false);
++        updateRateButton();
++    }
++
++    /** The video is alone on the screen: shows it, with the controls. Only the first time. */
++    void reveal() {
++        if (mIsRevealed) return;
++        mIsRevealed = true;
++        mCurtain.animate().alpha(0f).setDuration(FADE_MS);
++        showControls(true);
++    }
++
++    boolean areControlsShown() {
++        return mAreControlsShown;
++    }
++
++    /** Fades away and leaves the window as it was. */
++    void close() {
++        endTouch(/* isUp= */ false);
++        mHandler.removeCallbacksAndMessages(null);
++        WindowManager.LayoutParams params = mActivity.getWindow().getAttributes();
++        if (params.screenBrightness != mBrightnessBefore) {
++            params.screenBrightness = mBrightnessBefore;
++            mActivity.getWindow().setAttributes(params);
++        }
++        // Ignores the touches that come while it fades.
++        mIsLocked = false;
++        mIsRevealed = false;
++        animate()
++                .alpha(0f)
++                .setDuration(FADE_MS)
++                .withEndAction(
++                        () -> {
++                            if (getParent() != null) ((ViewGroup) getParent()).removeView(this);
++                        });
++    }
++
++    /** Shows the state of the video, as KiwiPlayerScripts.STATE tells it. */
++    void update(JSONObject state) {
++        mTime = state.optDouble("time", 0);
++        mDuration = state.optDouble("duration", -1);
++        boolean isLive = mDuration < 0;
++        boolean isPaused = state.optBoolean("paused");
++        boolean hasEnded = state.optBoolean("ended");
++        mPlayButton.setImageResource(
++                hasEnded
++                        ? R.drawable.ic_replay_white_24dp
++                        : isPaused
++                                ? R.drawable.ic_play_arrow_white_24dp
++                                : R.drawable.ic_pause_white_24dp);
++        mPlayButton.setContentDescription(
++                getContext()
++                        .getString(
++                                isPaused
++                                        ? R.string.accessibility_play
++                                        : R.string.accessibility_pause));
++        if (mIsPaused != isPaused) {
++            mIsPaused = isPaused;
++            if (isPaused && mIsRevealed) {
++                showControls(true);
++            } else {
++                scheduleHideControls();
++            }
++        }
++        if (!mIsHolding) {
++            mRate = state.optDouble("rate", 1);
++            updateRateButton();
++        }
++
++        mPipButton.setVisibility(
++                mCanUsePip && state.optBoolean("pip") ? VISIBLE : GONE);
++        mCaptionsButton.setVisibility(state.optBoolean("captions") ? VISIBLE : GONE);
++        mCaptionsButton.setImageAlpha(state.optBoolean("captionsOn") ? 255 : 150);
++        mCaptionsButton.setSelected(state.optBoolean("captionsOn"));
++
++        mSeekBar.setEnabled(!isLive);
++        mBackButton.setEnabled(!isLive);
++        mForwardButton.setEnabled(!isLive);
++        setText(
++                mDurationText,
++                isLive ? getContext().getString(R.string.kiwi_player_live) : format(mDuration));
++        if (!mIsSeekBarHeld && mDrag != Drag.SEEK) {
++            showPosition(mTime);
++            mSeekBar.setSecondaryProgress(toSteps(state.optDouble("buffered", 0)));
++        }
++        updatePicture(state);
++    }
++
++    /** Works out where the picture is, to put the controls next to it and to zoom it. */
++    private void updatePicture(JSONObject state) {
++        double videoWidth = state.optDouble("videoWidth", 0);
++        double videoHeight = state.optDouble("videoHeight", 0);
++        double windowWidth = state.optDouble("windowWidth", 0);
++        double windowHeight = state.optDouble("windowHeight", 0);
++        // When it is zoomed, its box says where the zoom puts it, not where it starts from.
++        if (isZoomed()) return;
++        if (videoWidth <= 0
++                || videoHeight <= 0
++                || windowWidth <= 0
++                || windowHeight <= 0
++                || getWidth() == 0) {
++            return;
++        }
++        mPagePixelsPerPixel = windowWidth / getWidth();
++        double fit = Math.min(windowWidth / videoWidth, windowHeight / videoHeight);
++        mPictureWidth = videoWidth * fit / mPagePixelsPerPixel;
++        mPictureHeight = videoHeight * fit / mPagePixelsPerPixel;
++        mFillScale =
++                Math.min(
++                        MAX_SCALE,
++                        Math.max(getWidth() / mPictureWidth, getHeight() / mPictureHeight));
++        placeRows();
++    }
++
++    /**
++     * Puts the rows right above and below the picture, or over its edges when there is no room, as
++     * in landscape.
++     */
++    private void placeRows() {
++        int margin = dp(8);
++        int left = margin;
++        int top = margin;
++        int right = margin;
++        int bottom = margin;
++        WindowInsets insets = getRootWindowInsets();
++        DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
++        if (cutout != null) {
++            left += cutout.getSafeInsetLeft();
++            top += cutout.getSafeInsetTop();
++            right += cutout.getSafeInsetRight();
++            bottom += cutout.getSafeInsetBottom();
++        }
++        if (mPictureHeight > 0 && !isZoomed()) {
++            int space = (int) (getHeight() - mPictureHeight) / 2;
++            top = Math.max(top, space - mTopRow.getHeight());
++            bottom = Math.max(bottom, space - mBottomRows.getHeight());
++        }
++        setMargins(mTopRow, left, top, right, 0);
++        setMargins(mBottomRows, left, 0, right, bottom);
++    }
++
++    private static void setMargins(View view, int left, int top, int right, int bottom) {
++        LayoutParams params = (LayoutParams) view.getLayoutParams();
++        if (params.leftMargin == left
++                && params.topMargin == top
++                && params.rightMargin == right
++                && params.bottomMargin == bottom) {
++            return;
++        }
++        params.setMargins(left, top, right, bottom);
++        view.setLayoutParams(params);
++    }
++
++    private void showControls(boolean show) {
++        mHandler.removeCallbacks(mHideControlsRunnable);
++        if (mIsLocked || !mIsRevealed) show = false;
++        if (show == mAreControlsShown) {
++            scheduleHideControls();
++            return;
++        }
++        mAreControlsShown = show;
++        mControls.animate().cancel();
++        if (show) {
++            mControls.setVisibility(VISIBLE);
++            mControls.animate().alpha(1f).setDuration(FADE_MS).withEndAction(null);
++            scheduleHideControls();
++            // They ask for the state less often while they are hidden.
++            mDelegate.update();
++        } else {
++            mControls
++                    .animate()
++                    .alpha(0f)
++                    .setDuration(FADE_MS)
++                    .withEndAction(() -> mControls.setVisibility(GONE));
++        }
++    }
++
++    private void scheduleHideControls() {
++        mHandler.removeCallbacks(mHideControlsRunnable);
++        // A screen reader goes from one button to the next, and needs them to stay.
++        if (!mAreControlsShown
++                || mIsPaused
++                || mIsSeekBarHeld
++                || AccessibilityState.isTouchExplorationEnabled()) {
++            return;
++        }
++        mHandler.postDelayed(mHideControlsRunnable, HIDE_CONTROLS_MS);
++    }
++
++    private void setLocked(boolean isLocked) {
++        mIsLocked = isLocked;
++        if (isLocked) {
++            showControls(false);
++            showUnlockButton();
++        } else {
++            mUnlockButton.setVisibility(GONE);
++            showControls(true);
++        }
++    }
++
++    private void showUnlockButton() {
++        mUnlockButton.setVisibility(VISIBLE);
++        mHandler.removeCallbacks(mHideUnlockRunnable);
++        if (!AccessibilityState.isTouchExplorationEnabled()) {
++            mHandler.postDelayed(mHideUnlockRunnable, HIDE_UNLOCK_MS);
++        }
++    }
++
++    private void showMessage(String message) {
++        mMessage.setText(message);
++        mMessage.setVisibility(VISIBLE);
++        mHandler.removeCallbacks(mHideMessageRunnable);
++        mHandler.postDelayed(mHideMessageRunnable, HIDE_MESSAGE_MS);
++    }
++
++    private void showMessage(@StringRes int message, String value) {
++        showMessage(getContext().getString(message, value));
++    }
++
++    private void showPosition(double seconds) {
++        setText(mPositionText, format(seconds));
++        mSeekBar.setProgress(toSteps(seconds));
++    }
++
++    private int toSteps(double seconds) {
++        return mDuration > 0 ? (int) (SEEK_BAR_STEPS * seconds / mDuration) : 0;
++    }
++
++    private void showRates() {
++        mHandler.removeCallbacks(mHideControlsRunnable);
++        PopupMenu menu = new PopupMenu(getContext(), mRateButton);
++        for (int i = 0; i < RATES.length; i++) {
++            menu.getMenu().add(0, i, i, formatRate(RATES[i]));
++        }
++        menu.setOnMenuItemClickListener(
++                item -> {
++                    mDelegate.onRate(RATES[item.getItemId()]);
++                    return true;
++                });
++        menu.setOnDismissListener(m -> scheduleHideControls());
++        menu.show();
++    }
++
++    private void updateRateButton() {
++        String rate = formatRate(mRate);
++        setText(mRateButton, rate);
++        mRateButton.setContentDescription(getContext().getString(R.string.kiwi_player_rate, rate));
++    }
++
++    /** Moves by some seconds. Taps in a row add up in the message. */
++    private void skip(int seconds) {
++        if (mDuration < 0) return;
++        if (Integer.signum(mTapSeconds) != Integer.signum(seconds)) mTapSeconds = 0;
++        mTapSeconds += seconds;
++        showMessage(formatSkip(mTapSeconds));
++        mHandler.removeCallbacks(mForgetTapsRunnable);
++        mHandler.postDelayed(mForgetTapsRunnable, ADD_UP_TAPS_MS);
++        mDelegate.onSeekBy(seconds);
++    }
++
++    // Zoom:
++
++    private boolean isZoomed() {
++        return mScale > 1.001;
++    }
++
++    /** Zooms the video and moves it, without leaving an empty edge that it could cover. */
++    private void place(double scale, double shiftX, double shiftY) {
++        mScale = Math.max(1, Math.min(MAX_SCALE, scale));
++        double spareX = Math.max(0, (mScale * mPictureWidth - getWidth()) / 2);
++        double spareY = Math.max(0, (mScale * mPictureHeight - getHeight()) / 2);
++        mShiftX = Math.max(-spareX, Math.min(spareX, shiftX));
++        mShiftY = Math.max(-spareY, Math.min(spareY, shiftY));
++        mZoomButton.setImageResource(
++                isZoomed() ? R.drawable.kiwi_player_fit : R.drawable.kiwi_player_fill);
++        mZoomButton.setContentDescription(
++                getContext()
++                        .getString(
++                                isZoomed() ? R.string.kiwi_player_fit : R.string.kiwi_player_fill));
++        placeRows();
++        mDelegate.onPlace(mScale, mShiftX * mPagePixelsPerPixel, mShiftY * mPagePixelsPerPixel);
++    }
++
++    private class ZoomListener extends ScaleGestureDetector.SimpleOnScaleGestureListener {
++        private float mFocusX;
++        private float mFocusY;
++
++        @Override
++        public boolean onScaleBegin(ScaleGestureDetector detector) {
++            mFocusX = detector.getFocusX();
++            mFocusY = detector.getFocusY();
++            return mPictureWidth > 0;
++        }
++
++        @Override
++        public boolean onScale(ScaleGestureDetector detector) {
++            // What is under the fingers stays under them.
++            double scale =
++                    Math.max(1, Math.min(MAX_SCALE, mScale * detector.getScaleFactor()));
++            double change = scale / mScale;
++            double fromCenterX = mFocusX - getWidth() / 2.0;
++            double fromCenterY = mFocusY - getHeight() / 2.0;
++            double moveX = detector.getFocusX() - mFocusX;
++            double moveY = detector.getFocusY() - mFocusY;
++            mFocusX = detector.getFocusX();
++            mFocusY = detector.getFocusY();
++            place(
++                    scale,
++                    fromCenterX - change * (fromCenterX - mShiftX) + moveX,
++                    fromCenterY - change * (fromCenterY - mShiftY) + moveY);
++            showMessage(formatPercent(mScale));
++            return true;
++        }
++
++        @Override
++        public void onScaleEnd(ScaleGestureDetector detector) {
++            // Settle on the whole picture, or on the whole screen, when it is close.
++            if (mScale < 1.08) {
++                place(1, 0, 0);
++            } else if (Math.abs(mScale - mFillScale) < 0.06) {
++                place(mFillScale, mShiftX, mShiftY);
++            }
++        }
++    }
++
++    // Touch:
++
++    /** Lets a slide or a zoom start on top of a button. The timeline keeps its own touches. */
++    @Override
++    public boolean onInterceptTouchEvent(MotionEvent event) {
++        if (mIsLocked || !mIsRevealed || mIsSeekBarHeld) return false;
++        int action = event.getActionMasked();
++        if (action == MotionEvent.ACTION_DOWN) {
++            mTouchDownX = event.getX();
++            mTouchDownY = event.getY();
++            return false;
++        }
++        if (event.getPointerCount() > 1) return true;
++        if (action != MotionEvent.ACTION_MOVE
++                || Math.hypot(event.getX() - mTouchDownX, event.getY() - mTouchDownY)
++                        < mTouchSlop) {
++            return false;
++        }
++        // The button got the start of this touch, so the gestures start from here.
++        MotionEvent down =
++                MotionEvent.obtain(
++                        event.getEventTime(),
++                        event.getEventTime(),
++                        MotionEvent.ACTION_DOWN,
++                        event.getX(),
++                        event.getY(),
++                        /* metaState= */ 0);
++        mGestureDetector.onTouchEvent(down);
++        down.recycle();
++        return true;
++    }
++
++    @Override
++    @SuppressLint("ClickableViewAccessibility")
++    public boolean onTouchEvent(MotionEvent event) {
++        int action = event.getActionMasked();
++        boolean isUp = action == MotionEvent.ACTION_UP;
++        boolean hasEnded = isUp || action == MotionEvent.ACTION_CANCEL;
++        if (mIsLocked) {
++            if (isUp && mIsRevealed) showUnlockButton();
++            return true;
++        }
++        if (!mIsRevealed) return true;
++
++        mZoomDetector.onTouchEvent(event);
++        if (event.getPointerCount() > 1 && !mIsZooming) {
++            // The second finger calls off what the first one was doing.
++            mIsZooming = true;
++            MotionEvent cancel = MotionEvent.obtain(event);
++            cancel.setAction(MotionEvent.ACTION_CANCEL);
++            mGestureDetector.onTouchEvent(cancel);
++            cancel.recycle();
++            endTouch(/* isUp= */ false);
++        }
++        if (mIsZooming) {
++            // The finger that stays after a zoom does not start anything.
++            if (hasEnded) mIsZooming = false;
++            return true;
++        }
++        mGestureDetector.onTouchEvent(event);
++        if (hasEnded) endTouch(isUp);
++        return true;
++    }
++
++    private void endTouch(boolean isUp) {
++        if (mIsHolding) {
++            mIsHolding = false;
++            mDelegate.onRate(mRate);
++        }
++        int drag = mDrag;
++        mDrag = Drag.NONE;
++        if (isUp && drag == Drag.SEEK) mDelegate.onSeekTo(mDragTime);
++        if (isUp && drag == Drag.CLOSE && mWillClose) mDelegate.onClose();
++    }
++
++    private class GestureListener extends GestureDetector.SimpleOnGestureListener {
++        @Override
++        public boolean onDown(MotionEvent event) {
++            mDragX = event.getX();
++            mDragY = event.getY();
++            return true;
++        }
++
++        @Override
++        public boolean onSingleTapConfirmed(MotionEvent event) {
++            showControls(!mAreControlsShown);
++            return true;
++        }
++
++        @Override
++        public boolean onDoubleTap(MotionEvent event) {
++            if (event.getX() < getWidth() / 3f) {
++                skip(-TAP_SECONDS);
++            } else if (event.getX() > getWidth() * 2 / 3f) {
++                skip(TAP_SECONDS);
++            } else {
++                mDelegate.onTogglePlay();
++            }
++            return true;
++        }
++
++        /** Holding the finger plays faster until it goes up. */
++        @Override
++        public void onLongPress(MotionEvent event) {
++            if (mDrag != Drag.NONE || mIsPaused || mDuration < 0 || mRate >= HOLD_RATE) return;
++            mIsHolding = true;
++            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
++            showMessage(formatRate(HOLD_RATE));
++            mDelegate.onRate(HOLD_RATE);
++        }
++
++        @Override
++        public boolean onScroll(
++                @Nullable MotionEvent down, MotionEvent event, float distanceX, float distanceY) {
++            float x = event.getX() - mDragX;
++            float y = event.getY() - mDragY;
++            if (mDrag == Drag.NONE) {
++                if (Math.hypot(x, y) < mTouchSlop || !startDrag(x, y)) return false;
++                // Count from here, not from where the finger went down.
++                mDragX = event.getX();
++                mDragY = event.getY();
++                return true;
++            }
++            onDrag(x, y);
++            return true;
++        }
++    }
++
++    /**
++     * Sideways moves through the video. Up and down changes the brightness on the left and the
++     * volume on the right. Down in the middle closes the player.
++     */
++    private boolean startDrag(float x, float y) {
++        if (Math.abs(x) > Math.abs(y)) {
++            if (mDuration <= 0) return false;
++            mDrag = Drag.SEEK;
++            mDragStartTime = mTime;
++            mDragTime = mTime;
++        } else if (mDragX < getWidth() / 3f) {
++            mDrag = Drag.BRIGHTNESS;
++            mDragLevel = getBrightness();
++        } else if (mDragX > getWidth() * 2 / 3f) {
++            mDrag = Drag.VOLUME;
++            mDragLevel =
++                    (float) mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
++                            / Math.max(1, getMaxVolume());
++        } else if (y > 0) {
++            mDrag = Drag.CLOSE;
++            mWillClose = false;
++        } else {
++            return false;
++        }
++        return true;
++    }
++
++    private void onDrag(float x, float y) {
++        float level = clamp(mDragLevel - y / (getHeight() * 0.6f));
++        switch (mDrag) {
++            case Drag.SEEK -> {
++                double move = Math.min(SLIDE_SECONDS, mDuration) * x / getWidth();
++                mDragTime = Math.max(0, Math.min(mDuration, mDragStartTime + move));
++                showPosition(mDragTime);
++                showMessage(
++                        format(mDragTime) + "  (" + formatSkip(mDragTime - mDragStartTime) + ")");
++            }
++            case Drag.BRIGHTNESS -> {
++                WindowManager.LayoutParams params = mActivity.getWindow().getAttributes();
++                // At 0 the screen of some phones goes off.
++                params.screenBrightness = Math.max(0.01f, level);
++                mActivity.getWindow().setAttributes(params);
++                showMessage(R.string.kiwi_player_brightness, formatPercent(level));
++            }
++            case Drag.VOLUME -> {
++                int volume = Math.round(level * getMaxVolume());
++                try {
++                    mAudioManager.setStreamVolume(
++                            AudioManager.STREAM_MUSIC, volume, /* flags= */ 0);
++                } catch (SecurityException e) {
++                    // The phone is in a silent mode that apps cannot change.
++                    return;
++                }
++                showMessage(R.string.kiwi_player_volume, formatPercent(level));
++            }
++            case Drag.CLOSE -> {
++                boolean willClose = y > getHeight() * 0.2f;
++                if (willClose && !mWillClose) {
++                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
++                }
++                mWillClose = willClose;
++                if (willClose) {
++                    showMessage(getContext().getString(R.string.kiwi_player_let_go_to_close));
++                } else {
++                    mMessage.setVisibility(GONE);
++                }
++            }
++            default -> {}
++        }
++    }
++
++    private int getMaxVolume() {
++        return mAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
++    }
++
++    private float getBrightness() {
++        float brightness = mActivity.getWindow().getAttributes().screenBrightness;
++        if (brightness >= 0) return brightness;
++        // The window follows the phone.
++        int system =
++                Settings.System.getInt(
++                        mActivity.getContentResolver(),
++                        Settings.System.SCREEN_BRIGHTNESS,
++                        /* def= */ 128);
++        return clamp(system / 255f);
++    }
++
++    private class SeekBarListener implements SeekBar.OnSeekBarChangeListener {
++        @Override
++        public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
++            if (!fromUser) return;
++            mPositionText.setText(format(getTime()));
++            // The keyboard and the screen readers move it without holding it.
++            if (!mIsSeekBarHeld) mDelegate.onSeekTo(getTime());
++        }
++
++        @Override
++        public void onStartTrackingTouch(SeekBar seekBar) {
++            mIsSeekBarHeld = true;
++            mHandler.removeCallbacks(mHideControlsRunnable);
++        }
++
++        @Override
++        public void onStopTrackingTouch(SeekBar seekBar) {
++            mIsSeekBarHeld = false;
++            mDelegate.onSeekTo(getTime());
++            scheduleHideControls();
++        }
++
++        private double getTime() {
++            return Math.max(0, mDuration) * mSeekBar.getProgress() / SEEK_BAR_STEPS;
++        }
++    }
++
++    @Override
++    protected void onConfigurationChanged(Configuration newConfig) {
++        super.onConfigurationChanged(newConfig);
++        // The floating window of Android shows the video alone.
++        setVisibility(mActivity.isInPictureInPictureMode() ? INVISIBLE : VISIBLE);
++        if (isZoomed()) place(1, 0, 0);
++        mDelegate.update();
++    }
++
++    // Pieces:
++
++    private int dp(int value) {
++        return Math.round(value * getResources().getDisplayMetrics().density);
++    }
++
++    private static LayoutParams fill() {
++        return new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
++    }
++
++    private static LayoutParams wide(int gravity) {
++        return new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, gravity);
++    }
++
++    private LinearLayout row() {
++        LinearLayout row = new LinearLayout(getContext());
++        row.setGravity(Gravity.CENTER_VERTICAL);
++        return row;
++    }
++
++    private void addSpace(LinearLayout row) {
++        row.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
++    }
++
++    private GradientDrawable rounded(int radius) {
++        GradientDrawable background = new GradientDrawable();
++        background.setColor(0x99000000);
++        background.setCornerRadius(dp(radius));
++        return background;
++    }
++
++    private TextView text(int size) {
++        TextView text = new TextView(getContext());
++        text.setTextColor(Color.WHITE);
++        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
++        text.setGravity(Gravity.CENTER);
++        // Digits of the same width, so that the text does not shake.
++        text.setFontFeatureSettings("tnum");
++        return text;
++    }
++
++    private TextView addText(LinearLayout row, int size) {
++        TextView text = text(size);
++        text.setMinWidth(dp(48));
++        text.setPadding(dp(8), 0, dp(8), 0);
++        row.addView(text);
++        return text;
++    }
++
++    /** The state comes twice per second. This avoids measuring everything again when it is equal. */
++    private static void setText(TextView view, String text) {
++        if (!text.contentEquals(view.getText())) view.setText(text);
++    }
++
++    private ImageButton addButton(
++            LinearLayout row, @DrawableRes int icon, @StringRes int label, Runnable action) {
++        return addButton(row, icon, label, action, /* size= */ 48, /* iconSize= */ 24);
++    }
++
++    private ImageButton addButton(
++            LinearLayout row,
++            @DrawableRes int icon,
++            @StringRes int label,
++            Runnable action,
++            int size,
++            int iconSize) {
++        ImageButton button = button(icon, label, action, size, iconSize);
++        row.addView(button, new LinearLayout.LayoutParams(dp(size), dp(size)));
++        return button;
++    }
++
++    private ImageButton button(
++            @DrawableRes int icon, @StringRes int label, Runnable action, int size, int iconSize) {
++        ImageButton button = new ImageButton(getContext());
++        button.setImageResource(icon);
++        button.setImageTintList(ColorStateList.valueOf(Color.WHITE));
++        button.setContentDescription(getContext().getString(label));
++        button.setScaleType(ImageButton.ScaleType.FIT_CENTER);
++        int padding = dp((size - iconSize) / 2);
++        button.setPadding(padding, padding, padding, padding);
++        TypedValue ripple = new TypedValue();
++        getContext()
++                .getTheme()
++                .resolveAttribute(
++                        android.R.attr.selectableItemBackgroundBorderless, ripple, true);
++        button.setBackgroundResource(ripple.resourceId);
++        button.setOnClickListener(
++                v -> {
++                    action.run();
++                    scheduleHideControls();
++                });
++        return button;
++    }
++
++    private static float clamp(float value) {
++        return Math.max(0f, Math.min(1f, value));
++    }
++
++    private static String formatSkip(double seconds) {
++        return String.format(Locale.getDefault(), "%+d s", Math.round(seconds));
++    }
++
++    private static String formatPercent(double value) {
++        return String.format(Locale.getDefault(), "%d%%", Math.round(value * 100));
++    }
++
++    private static String formatRate(double rate) {
++        // 1.5 and not 1.50.
++        return new DecimalFormat("0.##").format(rate) + "×";
++    }
++
++    private static String format(double seconds) {
++        long total = Math.max(0, (long) seconds);
++        return total >= 3600
++                ? String.format(
++                        Locale.getDefault(),
++                        "%d:%02d:%02d",
++                        total / 3600,
++                        total / 60 % 60,
++                        total % 60)
++                : String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60);
++    }
++}
+--- a/chrome/browser/android/BUILD.gn
++++ b/chrome/browser/android/BUILD.gn
+@@ -542,6 +542,7 @@
+       "initialize_feature_list_android.h",
+       "intent_handler.cc",
+       "kiwi_frame_limit.cc",
++      "kiwi_player_bridge.cc",
+       "media/media_capture_devices_dispatcher_android.cc",
+       "messages_resource_mapper_initializer.cc",
+       "metrics/android_atoms_logger.cc",
+--- /dev/null
++++ b/chrome/browser/android/kiwi_player_bridge.cc
+@@ -0,0 +1,152 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// Adapted from bare_player_bridge.cc, of Bare Browser
++// (https://github.com/BareBrowser/bare-browser):
++//
++// BSD 3-Clause License
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "base/android/callback_android.h"
++#include "base/android/jni_string.h"
++#include "base/android/scoped_java_ref.h"
++#include "base/barrier_callback.h"
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/json/json_writer.h"
++#include "base/values.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
++#include "content/public/browser/frame_tree_node_id.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/web_contents.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
++#include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom.h"
++
++// Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/android/chrome_jni_headers/KiwiPlayerBridge_jni.h"
++
++namespace {
++
++using base::android::JavaRef;
++using base::android::ScopedJavaGlobalRef;
++
++void Reply(const ScopedJavaGlobalRef<jobject>& callback, base::Value result) {
++  base::android::RunStringCallbackAndroid(
++      callback, base::WriteJson(result).value_or("null"));
++}
++
++void ReplyWithFrames(const ScopedJavaGlobalRef<jobject>& callback,
++                     std::vector<base::Value> results) {
++  base::ListValue frames;
++  for (base::Value& result : results) {
++    if (!result.is_none()) {
++      frames.Append(std::move(result));
++    }
++  }
++  Reply(callback, base::Value(std::move(frames)));
++}
++
++base::Value AddFrame(int frame_id, base::Value result) {
++  if (result.is_none()) {
++    return result;
++  }
++  return base::Value(base::DictValue()
++                         .Set("frame", frame_id)
++                         .Set("result", std::move(result)));
++}
++
++// Kiwi NXT: the script does not see what the page has in its own scripts, nor
++// the page sees it. A frame that goes away before it answers counts as null.
++void RunScript(content::RenderFrameHost& frame,
++               const std::u16string& script,
++               base::OnceCallback<void(base::Value)> callback) {
++  frame.ExecuteJavaScriptInIsolatedWorld(
++      script,
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback),
++                                                  base::Value()),
++      ISOLATED_WORLD_ID_CHROME_INTERNAL);
++}
++
++}  // namespace
++
++static void JNI_KiwiPlayerBridge_RunInAllFrames(
++    JNIEnv* env,
++    content::WebContents* web_contents,
++    const std::u16string& script,
++    const JavaRef<jobject>& j_callback) {
++  std::vector<content::RenderFrameHost*> frames;
++  web_contents->GetPrimaryMainFrame()->ForEachRenderFrameHost(
++      [&frames](content::RenderFrameHost* frame) {
++        if (frame->IsRenderFrameLive() && frame->IsActive()) {
++          frames.push_back(frame);
++        }
++      });
++
++  auto callback = base::BarrierCallback<base::Value>(
++      frames.size(), base::BindOnce(&ReplyWithFrames,
++                                    ScopedJavaGlobalRef<jobject>(j_callback)));
++  for (content::RenderFrameHost* frame : frames) {
++    RunScript(*frame, script,
++              base::BindOnce(&AddFrame, frame->GetFrameTreeNodeId().value())
++                  .Then(callback));
++  }
++}
++
++static void JNI_KiwiPlayerBridge_RunInFrame(
++    JNIEnv* env,
++    content::WebContents* web_contents,
++    int frame_id,
++    const std::u16string& script,
++    bool is_user_action,
++    const JavaRef<jobject>& j_callback) {
++  auto callback =
++      base::BindOnce(&Reply, ScopedJavaGlobalRef<jobject>(j_callback));
++  // If the frame went to another page since it was chosen, the script finds that
++  // it has no video there.
++  content::RenderFrameHost* frame =
++      web_contents->UnsafeFindFrameByFrameTreeNodeId(
++          content::FrameTreeNodeId(frame_id));
++  if (!frame || !frame->IsRenderFrameLive() || !frame->IsActive()) {
++    std::move(callback).Run(base::Value());
++    return;
++  }
++
++  if (is_user_action) {
++    frame->NotifyUserActivation(
++        blink::mojom::UserActivationNotificationType::kInteraction);
++  }
++  RunScript(*frame, script, std::move(callback));
++}
++
++DEFINE_JNI(KiwiPlayerBridge)
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -545,6 +545,7 @@
+     public static final String KIWI_NIGHT_CONTRAST = "Chrome.Kiwi.NightContrast";
+     public static final String KIWI_NIGHT_GRAYSCALE = "Chrome.Kiwi.NightGrayscale";
+     public static final String KIWI_NIGHT_PHOTO_BRIGHTNESS = "Chrome.Kiwi.NightPhotoBrightness";
++    public static final String KIWI_PLAYER = "Chrome.Kiwi.Player";
+     public static final String KIWI_READING_PILL = "Chrome.Kiwi.ReadingPill";
+     public static final String KIWI_NIGHT_PURE_BLACK = "Chrome.Kiwi.NightPureBlack";
+     public static final String KIWI_SPLIT_CLIENT_HELLO = "Chrome.Kiwi.SplitClientHello";
+@@ -1342,6 +1343,7 @@
+                 KIWI_NIGHT_CONTRAST,
+                 KIWI_NIGHT_GRAYSCALE,
+                 KIWI_NIGHT_PHOTO_BRIGHTNESS,
++                KIWI_PLAYER,
+                 KIWI_READING_PILL,
+                 KIWI_NIGHT_PURE_BLACK,
+                 KIWI_SPLIT_CLIENT_HELLO,
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -2510,6 +2510,60 @@
+       <message name="IDS_KIWI_BACKGROUND_AUDIO_SUMMARY" desc="Summary of the switch that lets the sound of videos go on when the screen is off or the user is in another app.">
+         The sound of a video goes on when you turn off the screen or open another app or tab. The picture stops, to save battery. You can pause it from the notification.
+       </message>
++      <message name="IDS_KIWI_PLAYER_TITLE" desc="Title of the switch that puts controls with gestures over the videos in full screen.">
++        Player with gestures
++      </message>
++      <message name="IDS_KIWI_PLAYER_SUMMARY" desc="Summary of the switch that puts controls with gestures over the videos in full screen.">
++        Puts its own controls over the videos in full screen. Slide sideways to move through the video, and up or down for the brightness (on the left) and the volume (on the right). Tap twice on a side to skip 10 seconds, or hold to play faster. A button brings back the player of the website.
++      </message>
++      <message name="IDS_KIWI_PLAYER_SITE_PLAYER" desc="Button that closes the controls of the browser and goes back to the ones of the website, in the same video.">
++        Use the player of the website
++      </message>
++      <message name="IDS_KIWI_PLAYER_PIP" desc="Button that moves the video to a small window that floats over the rest.">
++        Floating window
++      </message>
++      <message name="IDS_KIWI_PLAYER_PIP_FAILED" desc="Message shown when the video could not be moved to a small window that floats over the rest.">
++        The video could not go to the floating window
++      </message>
++      <message name="IDS_KIWI_PLAYER_CAPTIONS" desc="Button that shows or hides the subtitles of a video.">
++        Subtitles
++      </message>
++      <message name="IDS_KIWI_PLAYER_BACK" desc="Button that goes back 10 seconds in a video.">
++        Back 10 seconds
++      </message>
++      <message name="IDS_KIWI_PLAYER_FORWARD" desc="Button that goes forward 10 seconds in a video.">
++        Forward 10 seconds
++      </message>
++      <message name="IDS_KIWI_PLAYER_LOCK" desc="Button that ignores the touches on a video until the user unlocks it.">
++        Lock the touches
++      </message>
++      <message name="IDS_KIWI_PLAYER_UNLOCK" desc="Button that stops ignoring the touches on a video.">
++        Unlock the touches
++      </message>
++      <message name="IDS_KIWI_PLAYER_FILL" desc="Button that zooms a video until it covers the whole screen.">
++        Fill the screen
++      </message>
++      <message name="IDS_KIWI_PLAYER_FIT" desc="Button that shows the whole picture of a video, after zooming it.">
++        Show the whole video
++      </message>
++      <message name="IDS_KIWI_PLAYER_ROTATE" desc="Button that rotates the screen while a video plays.">
++        Rotate the screen
++      </message>
++      <message name="IDS_KIWI_PLAYER_RATE" desc="Button that changes how fast a video plays. It says the current speed.">
++        Speed: <ph name="SPEED">%1$s<ex>1.5×</ex></ph>
++      </message>
++      <message name="IDS_KIWI_PLAYER_LIVE" desc="Shown instead of the length of a video when it is live.">
++        Live
++      </message>
++      <message name="IDS_KIWI_PLAYER_BRIGHTNESS" desc="Shown while the user changes the brightness of the screen.">
++        Brightness: <ph name="PERCENT">%1$s<ex>50%</ex></ph>
++      </message>
++      <message name="IDS_KIWI_PLAYER_VOLUME" desc="Shown while the user changes the volume.">
++        Volume: <ph name="PERCENT">%1$s<ex>50%</ex></ph>
++      </message>
++      <message name="IDS_KIWI_PLAYER_LET_GO_TO_CLOSE" desc="Shown while the user slides down over a video. If the finger goes up now, the controls close and the video leaves full screen.">
++        Let go to close
++      </message>
+       <message name="IDS_KIWI_PERFORMANCE_TITLE" desc="Title of the settings screen with the options that save battery. [CHAR_LIMIT=32]">
+         Performance and battery
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,24 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1159282308931985037">Suelta para cerrar</translation>
++<translation id="3041902170662864083">Volumen: <ph name="PERCENT"/></translation>
++<translation id="3475377343201618332">Brillo: <ph name="PERCENT"/></translation>
++<translation id="1538774398124896437">En vivo</translation>
++<translation id="8681806681717149151">Velocidad: <ph name="SPEED"/></translation>
++<translation id="1106400549816992900">Girar la pantalla</translation>
++<translation id="793110223946441847">Ver el video completo</translation>
++<translation id="418018759182234941">Llenar la pantalla</translation>
++<translation id="597546057301517757">Desbloquear los toques</translation>
++<translation id="6398379122713705502">Bloquear los toques</translation>
++<translation id="3156511682997763015">Adelantar 10 segundos</translation>
++<translation id="7863099569289779853">Regresar 10 segundos</translation>
++<translation id="7670483791111801022">Subtítulos</translation>
++<translation id="3587493084339468411">El video no se pudo pasar a la ventana flotante</translation>
++<translation id="5742789975868763673">Ventana flotante</translation>
++<translation id="6282459960512580528">Usar el reproductor del sitio</translation>
++<translation id="402043735394499125">Pone sus propios controles sobre los videos a pantalla completa. Desliza a los lados para moverte por el video, y hacia arriba o abajo para el brillo (a la izquierda) y el volumen (a la derecha). Toca dos veces un lado para saltar 10 segundos, o mantén el dedo para ir más rápido. Un botón regresa el reproductor del sitio.</translation>
++<translation id="2787954377842902458">Reproductor con gestos</translation>
+ <translation id="8026596745797816782">Con menos cuadros, tu teléfono trabaja menos mientras deslizas, juegas o ves algo en movimiento, y el movimiento se ve menos fluido. Una página quieta gasta lo mismo con cualquier opción.</translation>
+ <translation id="5650228126685701780">Hasta 30, lo que más ahorra</translation>
+ <translation id="7382023411914185264">Hasta 60, para pantallas de 90 Hz o más</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,24 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1159282308931985037">Suelta para cerrar</translation>
++<translation id="3041902170662864083">Volumen: <ph name="PERCENT"/></translation>
++<translation id="3475377343201618332">Brillo: <ph name="PERCENT"/></translation>
++<translation id="1538774398124896437">En vivo</translation>
++<translation id="8681806681717149151">Velocidad: <ph name="SPEED"/></translation>
++<translation id="1106400549816992900">Girar la pantalla</translation>
++<translation id="793110223946441847">Ver el video completo</translation>
++<translation id="418018759182234941">Llenar la pantalla</translation>
++<translation id="597546057301517757">Desbloquear los toques</translation>
++<translation id="6398379122713705502">Bloquear los toques</translation>
++<translation id="3156511682997763015">Adelantar 10 segundos</translation>
++<translation id="7863099569289779853">Regresar 10 segundos</translation>
++<translation id="7670483791111801022">Subtítulos</translation>
++<translation id="3587493084339468411">El video no se pudo pasar a la ventana flotante</translation>
++<translation id="5742789975868763673">Ventana flotante</translation>
++<translation id="6282459960512580528">Usar el reproductor del sitio</translation>
++<translation id="402043735394499125">Pone sus propios controles sobre los videos a pantalla completa. Desliza a los lados para moverte por el video, y hacia arriba o abajo para el brillo (a la izquierda) y el volumen (a la derecha). Toca dos veces un lado para saltar 10 segundos, o mantén el dedo para ir más rápido. Un botón regresa el reproductor del sitio.</translation>
++<translation id="2787954377842902458">Reproductor con gestos</translation>
+ <translation id="8026596745797816782">Con menos cuadros, tu teléfono trabaja menos mientras deslizas, juegas o ves algo en movimiento, y el movimiento se ve menos fluido. Una página quieta gasta lo mismo con cualquier opción.</translation>
+ <translation id="5650228126685701780">Hasta 30, lo que más ahorra</translation>
+ <translation id="7382023411914185264">Hasta 60, para pantallas de 90 Hz o más</translation>

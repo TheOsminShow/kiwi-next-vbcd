@@ -154,12 +154,12 @@ Además, en el DevKit: modo oscuro propio y tamaño por dispositivo (0.2.0) y pa
 ## 8. Qué sigue
 
 1. Instalar en el teléfono el `KiwiNXT-arm64` de la corrida 17 (`51829720599`) y pasar la lista de `docs/PLAN-CHROMIUM-159.md`, sección 8.
-2. Esperar la corrida `51912095574`, que trae INFORME 10.61 a 10.64, y probar ese APK. Después, compilar la etapa 4 y la protección de Helium sobre ese avance: **Run workflow** en la rama que la tenga y `51912095574` en `continuar_run`. El avance guardado dura 3 días; después se compila de cero.
+2. Esperar la corrida `51912095574`, que trae INFORME 10.61 a 10.64, y probar ese APK. Después, compilar la etapa 4, la protección de Helium y la etapa 5 sobre ese avance: **Run workflow** en `main` y `51912095574` en `continuar_run`. Las dos primeras ya están en `main` (PR 62). El avance guardado dura 3 días; después se compila de cero.
 3. Publicar esa compilación y pasar los README a la 159 cuando sea la versión estable.
 4. DevKit 0.2.1: probarlo en ese mismo APK, que ya lo trae.
 5. Extensiones sin fijar (INFORME 10.59): van en el mismo APK. Al publicarlo, rehacer la captura del menú de extensiones.
 6. Interfaz limpia: probar las 3 etapas en el teléfono (Ajustes > **Apariencia**, listas en INFORME 10.63 y 10.64). Con la 3 queda completo el plan de `docs/PLAN-CHROMIUM-159.md`, sección 9.2.
-7. Probar en el teléfono las listas de INFORME 10.65 (etapa 4) y 10.66 (protección). Quedan la etapa 5, el reproductor de video, y el resto de la 6, el modo ligero: `docs/PLAN-LIGERO-Y-EXTRAS.md`.
+7. Probar en el teléfono las listas de INFORME 10.65 (etapa 4), 10.66 (protección) y 10.67 (etapa 5, el reproductor con gestos). Queda el resto de la etapa 6, el modo ligero: `docs/PLAN-LIGERO-Y-EXTRAS.md`.
 8. Más adelante: Chromium 160 cuando sea estable, y las mejoras de seguridad y privacidad que quedaron para después en `docs/PLAN-CHROMIUM-159.md`.
 
 ---

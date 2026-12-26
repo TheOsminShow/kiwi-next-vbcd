@@ -1504,3 +1504,63 @@ Osmin pidió agregar todo lo que sirva de Helium sobre protección: el ruido, lo
 5. Juega o mira un video 5 minutos y confirma que nada se ve mal por el ruido.
 
 **Lo que se aprendió:** un parche de computadora no se copia, se traduce. De los 9, 3 necesitaron un cambio propio en el motor para servir en Android.
+
+### 10.67 Etapa 5: reproductor con gestos, opcional (26 dic 2026)
+
+Parche `reproductor-con-gestos`. Es el reproductor de Bare Browser 2.3.0 (BSD de 3 cláusulas, con su licencia dentro de cada archivo), adaptado a Kiwi NXT. **Viene apagado.** Se enciende en Ajustes > **Video y audio** > "Reproductor con gestos" y se aplica al instante.
+
+**Qué hace.** Al poner un video a pantalla completa, los controles de Kiwi NXT ocupan el lugar de los del sitio.
+
+| Gesto o botón | Resultado |
+|---|---|
+| Deslizar a los lados | Moverse por el video. Salta al soltar |
+| Deslizar arriba o abajo, en el tercio izquierdo | Brillo. Regresa al del teléfono al salir |
+| Deslizar arriba o abajo, en el tercio derecho | Volumen |
+| Deslizar hacia abajo, en el centro | Cerrar |
+| Dos toques | A los lados salta 10 segundos. En el centro pausa |
+| Mantener el dedo | Va al doble de velocidad hasta que lo sueltas |
+| Pellizcar | Acercar |
+| Botones | Reproductor del sitio, ventana flotante, subtítulos, velocidad, llenar la pantalla, girar y bloquear los toques |
+
+**Cuándo no aparece.** En juegos, presentaciones y páginas donde el video es solo una parte de la pantalla. Si la página no suelta el video en 1.6 segundos, o lo vuelve a tomar, se queda con su propio reproductor.
+
+**Qué gasta.** Apagado no corre nada en las páginas: solo mira el ajuste al entrar a pantalla completa. Encendido pregunta el avance del video 2 veces por segundo con los controles a la vista y una vez cada 2 segundos sin ellos.
+
+**Diferencias con Bare**
+
+- **Quedó fuera a propósito:** descargar videos y bajar la calidad cambiando la red. También su copia de los subtítulos del sitio y sus animaciones, por peso.
+- **No quita la protección de ningún video.** Usa el mismo elemento de la página, con sus mismas reglas.
+- Corre en un espacio aparte del de la página, así que el sitio no puede leer ni cambiar el código del reproductor. En Bare ese espacio era el mismo del traductor.
+- Al cambiar de pestaña o salir por otro camino, el teléfono ya no se queda acostado ni con el brillo cambiado.
+
+**Límites conocidos**
+
+- Lo que el sitio dibuja encima del video, como el botón de saltar anuncio o sus propios subtítulos, no se ve. El botón **Usar el reproductor del sitio** lo regresa.
+- Si la página borra el video y pone otro, Chromium sale de la pantalla completa.
+- Funciona en las pestañas normales y de Incógnito, no en las ventanas que abren otras apps.
+
+**Cómo se probó**
+
+- Los guiones que corren en la página, en un Chromium 158 de verdad: 11 casos. Incluyen un video dentro de un marco de otro sitio, uno dentro de un componente web (shadow root), un anuncio que termina y da paso al video, y un sitio que esconde la ventana flotante. Al salir, la página queda como estaba.
+- Los controles y los gestos, en un Android 15 simulado: 24 pruebas, en horizontal y en un teléfono chico en vertical.
+- El C++ y el Java compilan con las órdenes exactas de la compilación. El Java pasa las revisiones estrictas de Google sin errores y los recursos de la app completa enlazan.
+- `scripts/06-probar-version.sh`: los 94 parches de la base y los 63 de Kiwi NXT entran en Chromium 159.0.8154.112.
+- Ensayo de continuar la corrida `51912095574` con todo lo nuevo (10.65 a 10.67): el código queda idéntico al de aplicar todo de cero.
+- `pruebas/correr.sh`: 552 pruebas, todas pasan. `shellcheck` sin avisos y los enlaces sin fallas.
+
+**Sin probar:** la compilación completa y todo en un teléfono, incluidos YouTube y otros sitios reales.
+
+**Qué falló en el camino**
+
+- Si una página cambiaba de video sin parar, el reproductor lo buscaba sin descanso y gastaba procesador. Ahora espera entre un intento y otro, y se rinde.
+- Un gesto que empezaba encima de un botón no hacía nada. Ahora mueve el video y no toca el botón.
+
+**Qué revisar en el teléfono**
+
+1. Enciende el ajuste, abre un video de YouTube a pantalla completa y prueba cada gesto de la tabla.
+2. Toca **Usar el reproductor del sitio**: deben volver los controles de YouTube sin salir de la pantalla completa.
+3. Gira con el botón y sal con el gesto de atrás: el teléfono debe volver a su posición y brillo normales.
+4. Toca la ventana flotante: el video debe seguir en chico y la página salir de pantalla completa.
+5. Apaga el ajuste y repite: debe verse el reproductor de siempre.
+
+**Lo que se aprendió:** las pruebas de gestos deben empezar también encima de los botones. Ahí es donde cae el dedo.
