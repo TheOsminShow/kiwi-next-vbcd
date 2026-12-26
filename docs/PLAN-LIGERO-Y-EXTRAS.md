@@ -52,12 +52,14 @@ Kiwi NXT ligero, con extras opcionales
 ├── Etapa 6. Modo ligero
 │   ├── 6.1 Medir memoria, arranque y tamaño en el teléfono
 │   ├── 6.2 Quitar del APK páginas internas que no se usan (Helium)
-│   ├── 6.3 Límite de cuadros por segundo para ahorrar batería (Helium)
+│   ├── 6.3 Límite de cuadros por segundo para ahorrar batería (Helium): LISTO
 │   └── 6.4 Ajustes > Rendimiento: Ligero (de fábrica) o Completo
-└── Etapa 7. Protección extra
+└── Etapa 7. Protección extra: LISTA, menos borrar datos al salir
     ├── 7.1 Ruido contra el rastreo por huella (Helium, 5 parches)
-    ├── 7.2 Rastreadores disfrazados en uBlock (Helium)
-    └── 7.3 Borrar datos al salir y dirección local oculta en llamadas
+    ├── 7.2 Rastreadores disfrazados en uBlock, y uBlock más ligero (Helium)
+    ├── 7.3 Dirección local oculta en llamadas (Helium)
+    ├── 7.4 Solicitud de no vender tus datos, conexiones partidas y menos Google
+    └── 7.5 Borrar datos al salir: pendiente
 ```
 
 ## 5. Actividades
@@ -69,7 +71,7 @@ Kiwi NXT ligero, con extras opcionales
 | **4.3** | Ajustes > Video y audio. La música sigue al bloquear el teléfono o cambiar de app | Idea de Bare, código propio | Apagado |
 | **5** | Reproductor propio: adelantar, brillo y volumen con gestos | Bare, unas 3500 líneas | Apagado |
 | **6** | Un solo lugar para elegir entre ligero y completo | Helium y propio | Ligero |
-| **7** | Opciones nuevas en Privacidad | Helium | Por decidir, una por una |
+| **7** | Ajustes > Privacidad y seguridad > **Protección contra el rastreo** | Helium, con pantallas propias | Encendido el ruido, los disfrazados y la dirección oculta. Apagado lo demás |
 
 **Privacidad de "Descargar con otra app":**
 
@@ -107,3 +109,4 @@ Kiwi NXT ligero, con extras opcionales
 |---|---|
 | 26 dic 2026 | Plan escrito. Telemetría medida en el APK. DevKit probado con la telemetría apagada: 35 de 35 pruebas |
 | 26 dic 2026 | Etapa 4 escrita en 3 parches y probada en un Android simulado: 13 de 13 pruebas (INFORME 10.65). Falta compilarla y probarla en el teléfono |
+| 26 dic 2026 | Etapa 7 y el límite de cuadros (6.3) escritos en 9 parches, a pedido de Osmin (INFORME 10.66). Pasan 12 pruebas en un Android simulado y 13 de uBlock Origin en un Chrome real. Falta compilar y probar en el teléfono |

@@ -35,6 +35,7 @@ Sale uBlock Origin **$NUEVA** (antes **${ACTUAL:-?}**): [notas de la version](ht
 Lo preparó el flujo **Actualizar uBlock Origin**:
 1. Bajó \`uBlock0_$NUEVA.chromium.zip\` de los releases de uBlock Origin y revisó que sea uBlock Origin MV2 con la version correcta.
 2. Lo dejó en \`extensiones/ublock-origin.zip\` y regeneró \`kiwi-extensiones-incluidas-datos.patch\` (con su misma \`key\`, el ID no cambia).
+3. Le puso los cambios de Kiwi NXT de \`extensiones/cambios/\`: entran en esta versión.
 
 Al unirlo, compila como siempre. Si tienes un árbol guardado de menos de 3 días, \`continuar_run\` solo recompila el archivo de datos. Quien ya tenga Kiwi NXT recibe el uBlock Origin nuevo al instalar el APK encima; sus filtros y ajustes se conservan.
 TEXTO

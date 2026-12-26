@@ -98,6 +98,12 @@ for _ in 1 2 3; do  # si la red corta alguno, se pide otra vez
   done > "$TMP/bajar.cfg"
   curl -fsSL --create-dirs --parallel --parallel-max 24 --retry 3 --remove-on-error -K "$TMP/bajar.cfg" 2> /dev/null || true
 done
+# Lo que no esta en el repositorio de Chromium puede venir de otro que se baja junto con el
+# (BoringSSL, por ejemplo). Su direccion y su version exacta estan en el archivo DEPS.
+curl -fsSL --retry 3 -o "$TMP/DEPS" "https://raw.githubusercontent.com/chromium/chromium/$chromium_version/DEPS" 2> /dev/null || rm -f "$TMP/DEPS"
+if [[ -n "$(faltan)" && -s "$TMP/DEPS" ]]; then
+  faltan | python3 "$ROOT/scripts/kn-de-otro-repo.py" "$TMP/DEPS" "$SRC" || true
+fi
 # La compilacion real cambia los dominios de Google en estos archivos ANTES de
 # los parches de la base y de Kiwi: la prueba hace lo mismo (ver mas abajo).
 ( cd "$SRC" && find . -type f | sed 's#^\./##' | sort ) > "$TMP/bajados.txt"
@@ -150,7 +156,7 @@ probar "${KIWI[@]}"
 # El perfil de velocidad (flags/kiwi-next-arm64.gn) llega con la descarga de Chromium.
 # Si una version nueva lo cambia de lugar, se sabe aqui y no despues de bajar todo.
 if [[ "$KN_ARCH" == "arm64" ]]; then
-  if ! curl -fsSL --retry 3 -o "$TMP/DEPS" "https://raw.githubusercontent.com/chromium/chromium/$chromium_version/DEPS" 2> /dev/null; then
+  if [[ ! -s "$TMP/DEPS" ]]; then
     echo "   AVISO: no pude revisar si Chromium $chromium_version trae el perfil de velocidad."
   elif grep -qF "'src/chrome/android/orderfiles/arm64': {" "$TMP/DEPS"; then
     echo "   OK             perfil de velocidad de Google (lo trae Chromium $chromium_version)"

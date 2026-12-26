@@ -1,0 +1,19 @@
+description: Kiwi NXT - en los datos del navegador que piden los sitios (client hints) se da el nombre "Google Chrome", como casi todo el mundo, en vez de "Chromium", que senala a muy pocos. El texto clasico (user agent) ya era igual al de Chrome. De spoof-chrome-ua-brand de Helium (imputnet/helium 1e76334, GPL-3.0).
+author: Kiwi NXT
+
+---
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -158,10 +158,8 @@
+   int major_version_number;
+   bool parse_result = base::StringToInt(major_version, &major_version_number);
+   DCHECK(parse_result);
+-  std::optional<std::string> brand;
+-#if !BUILDFLAG(CHROMIUM_BRANDING)
+-  brand = version_info::GetProductName();
+-#endif
++  // Kiwi NXT: the same name that almost everyone gives, so as not to stand out.
++  std::optional<std::string> brand = "Google Chrome";
+ 
+   std::string brand_version =
+       output_version_type == blink::UserAgentBrandVersionType::kFullVersion

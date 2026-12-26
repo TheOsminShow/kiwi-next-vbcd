@@ -5,7 +5,8 @@ Busca la version estable mas nueva de uBlock Origin (las etiquetas X.Y.Z de
 github.com/gorhill/uBlock; las de prueba, como 1.77.5rc4, no cuentan), baja su
 uBlock0_<version>.chromium.zip de los releases, revisa que sea uBlock Origin MV2
 de verdad, lo deja en extensiones/ublock-origin.zip y regenera el parche de las
-extensiones incluidas con scripts/07-extensiones-incluidas.py.
+extensiones incluidas con scripts/07-extensiones-incluidas.py. Ese paso le pone los
+cambios de extensiones/cambios/; si uno no entra en la version nueva, se detiene ahi.
 
 El navegador no actualiza solo el codigo de uBlock Origin (va instalado como
 extension .zip, sin direccion de actualizacion); sus listas de filtros si se

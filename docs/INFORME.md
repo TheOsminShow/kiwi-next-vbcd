@@ -1439,3 +1439,68 @@ Está en Ajustes > **Video y audio**, apagado de fábrica. Se aplica al volver a
 5. Abre el panel Rendimiento del DevKit y mide una página.
 
 **Lo que se aprendió:** un interruptor apagado en el código de Chromium no garantiza que la función esté apagada en Android. Hay que seguirla hasta donde arranca.
+
+### 10.66 Protección contra el rastreo y límite de cuadros, de Helium (26 dic 2026)
+
+Osmin pidió agregar todo lo que sirva de Helium sobre protección: el ruido, los rastreadores disfrazados, la dirección local oculta en llamadas, el límite de cuadros y lo demás. Son 9 parches: `proteccion-1` a `proteccion-7` y `rendimiento-1` y `rendimiento-2`. Los motores son de Helium (GPL-3.0, revisión `1e76334`), con su crédito en cada parche. Sus ajustes son páginas de computadora, así que las pantallas de Android son propias.
+
+**Lo que viene encendido**
+
+| Función | Qué hace | Dónde se cambia |
+|---|---|---|
+| **Ruido contra el rastreo** | Hay sitios que reconocen un teléfono sin cookies: le piden dibujar una imagen escondida o tocar un sonido mudo y miran el resultado. Ahora el resultado cambia en cada sitio y en cada sesión. Lo que se ve y se oye no cambia | Ajustes > Configuración de sitios, para todos o para un solo sitio |
+| **Rastreadores disfrazados** | uBlock Origin pregunta a qué nombre lleva de verdad una dirección. Así bloquea a `metricas.ejemplo.com` cuando en realidad es de una empresa de anuncios | Ajustes de uBlock Origin |
+| **Dirección local oculta en llamadas** | Un sitio con llamadas o voz ve la dirección con la que sales a internet, no la del teléfono en tu red | Ajustes > Privacidad y seguridad > **Protección contra el rastreo** |
+| **Menos servicios de Google** | Apaga la conexión anticipada al buscador, el modo IA de la barra, la ubicación en las búsquedas y varias APIs que solo funcionan con sus servidores. Los sitios ya no abren por su cuenta el aviso de entrar con otra cuenta; sus botones siguen sirviendo | En las banderas y en el permiso de cada sitio |
+| **Parecerse a los demás** | El navegador se presenta como "Google Chrome", como casi todos. "Chromium" señala a muy pocos | Fijo |
+| **uBlock Origin más ligero** | El motor le avisa qué nombres nuevos aparecieron en la página, y ya no la revisa completa en cada cambio | Fijo |
+
+**Lo que viene apagado**
+
+| Función | Qué hace | Dónde se enciende |
+|---|---|---|
+| **Solicitud de exclusión** (Global Privacy Control) | Pide a los sitios no vender ni compartir tus datos. Chromium 159 la trae escondida | Ajustes > Privacidad y seguridad |
+| **Partir el inicio de las conexiones seguras** | Puede abrir sitios en redes que los bloquean por su nombre. No esconde qué sitios visitas | **Protección contra el rastreo**. Se aplica al volver a abrir |
+| **Límite de cuadros por segundo** | 60, 30, o 30 solo con el ahorro de batería del teléfono | Ajustes > **Rendimiento y batería** |
+
+**Un cambio que se nota: las llamadas.** ungoogled-chromium traía el modo más estricto, que corta las llamadas directas entre dos personas. El modo de Helium esconde la dirección local y las deja pasar. El estricto sigue disponible en la misma pantalla.
+
+**uBlock Origin ya no va igual al de su autor.** Los cambios están en `extensiones/cambios/`, son 2 y se ponen solos al armar el parche. Si una versión nueva de uBlock no los acepta, el script se detiene y dice cuál, en vez de armar una versión a medias. Detalle en `extensiones/README.md`.
+
+**Cómo se probó**
+
+- Los 70 archivos de C++ que cambian y se usan en Android compilan con las órdenes exactas de la compilación. También se revisó que cada función nueva que usan esté definida en algo que sí se enlaza, porque la unión final ya falló una vez por eso (10.60). El Java pasa las revisiones estrictas de Google sin avisos en lo nuevo, y los recursos de la app completa enlazan.
+- 12 pruebas en un Android 15 simulado con las pantallas reales: todas pasan. Revisan que lo opcional venga apagado, que el límite siga al ahorro de batería y que cada opción guarde lo que dice.
+- uBlock Origin con sus cambios, en un Chrome 138 de verdad (el último que acepta MV2): 13 comprobaciones. Bloquea al disfrazado, no estorba a los del mismo sitio y sigue escondiendo anuncios. La prueba quedó en el repositorio: `pruebas/ublock-navegador.sh`. El navegador que le contesta a uBlock ahí es una imitación, porque el Chrome 138 no trae nuestro parche.
+- `scripts/06-probar-version.sh`: los 94 parches de la base y los 62 de Kiwi NXT entran exactos en Chromium 159.0.8154.112.
+- Ensayo de continuar la corrida `51912095574`: el código queda idéntico al de aplicar todo de cero, también con el nombre "Kiwi NXT" ya puesto en los textos.
+- `pruebas/correr.sh`: 552 pruebas, todas pasan. `shellcheck` sin avisos y los enlaces sin fallas.
+
+**Sin probar:** la compilación completa y todo en un teléfono. Tampoco se midió cuánta batería ahorra el límite ni cuánto se nota el uBlock más ligero.
+
+**Al continuar la compilación** se va a recompilar mucho: el ruido toca archivos que usa casi todo el motor.
+
+**Qué falló en el camino**
+
+- El probador de versiones no sabía bajar archivos de BoringSSL, que vive en su propio repositorio. Ahora `scripts/kn-de-otro-repo.py` lee en `DEPS` de dónde viene cada archivo y lo baja en su versión exacta.
+- Copiar tal cual el apagado de Helium para la ubicación habría encendido en Android un camino viejo que también la manda. Se apagó en el punto por donde pasan los dos.
+- El límite de cuadros se perdía cuando Android cierra el proceso de gráficos, algo común en teléfonos. Ahora se vuelve a poner al arrancar ese proceso.
+
+**Qué se dejó fuera de Helium, y por qué**
+
+- **Ya resuelto aquí:** apagar la precarga de páginas y congelar pestañas de fondo.
+- **Solo sirve en computadora:** restaurar pestañas poco a poco, ahorro de memoria, subtítulos en vivo, voces de Google y las excepciones de compatibilidad.
+- **No aplica en Android o pide a Google:** el formato compacto de certificados revocados necesita el actualizador que ya se quitó, y Android ya cifra lo que guarda la app.
+- **Más espacio en Incógnito:** en un teléfono, lo de Incógnito vive en la memoria. Está en las banderas para quien lo quiera.
+- **Borrar datos al salir:** Android puede cerrar el navegador sin avisarle, así que copiar el parche dejaría datos sin borrar. Necesita un diseño propio.
+- **Quitar páginas internas del APK:** es la actividad 6.2 del plan. Se hace después de medir el tamaño.
+
+**Qué revisar en el teléfono**
+
+1. Entra a `browserleaks.com/canvas` y anota la firma. Cierra el navegador, vuelve a abrirlo y entra otra vez: la firma debe cambiar.
+2. Haz una llamada o entra a un canal de voz desde un sitio: debe conectar.
+3. Entra a `browserleaks.com/webrtc`: no debe salir una dirección que empiece con `192.168`.
+4. Pon el límite en 30 y desliza una página larga: debe verse menos fluido. Quítalo y debe volver.
+5. Juega o mira un video 5 minutos y confirma que nada se ve mal por el ruido.
+
+**Lo que se aprendió:** un parche de computadora no se copia, se traduce. De los 9, 3 necesitaron un cambio propio en el motor para servir en Android.

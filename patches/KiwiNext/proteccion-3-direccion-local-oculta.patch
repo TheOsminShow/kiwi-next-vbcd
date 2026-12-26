@@ -1,0 +1,290 @@
+description: Kiwi NXT - pantalla "Proteccion contra el rastreo" en Privacidad y seguridad, y las llamadas de los sitios (WebRTC) ven solo la direccion con la que se sale a internet, no la del telefono en su red. ungoogled-chromium las dejaba en el modo mas estricto, que corta las llamadas directas; ese modo y el de Chrome se pueden elegir en la pantalla. El valor de fabrica es el de webrtc-default-handling-policy de Helium (imputnet/helium 1e76334, GPL-3.0).
+author: Kiwi NXT
+
+---
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -710,6 +710,7 @@
+   "java/res/xml/kiwi_bar_buttons_preferences.xml",
+   "java/res/xml/kiwi_media_preferences.xml",
+   "java/res/xml/kiwi_tab_view_preferences.xml",
++  "java/res/xml/kiwi_tracking_protection_preferences.xml",
+   "java/res/xml/legal_information_preferences.xml",
+   "java/res/xml/main_preferences.xml",
+   "java/res/xml/on_startup_preferences.xml",
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -1012,6 +1012,7 @@
+   "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/DoNotTrackSettings.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/IncognitoLockSettings.java",
++  "java/src/org/chromium/chrome/browser/privacy/settings/KiwiTrackingProtectionSettings.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/PasswordEchoSettingHandler.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/PasswordEchoSettingHandlerFactory.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImpl.java",
+--- /dev/null
++++ b/chrome/android/java/res/xml/kiwi_tracking_protection_preferences.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="helium_noise"
++        android:title="@string/kiwi_noise_title"
++        android:fragment="org.chromium.components.browser_ui.site_settings.SingleCategorySettings" />
++    <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
++        android:key="kiwi_calls_address"
++        android:title="@string/kiwi_calls_address_title"
++        android:dialogTitle="@string/kiwi_calls_address_title"
++        android:persistent="false" />
++
++</PreferenceScreen>
+--- a/chrome/android/java/res/xml/privacy_preferences.xml
++++ b/chrome/android/java/res/xml/privacy_preferences.xml
+@@ -28,6 +28,12 @@
+         android:key="third_party_cookies"
+         android:title="@string/third_party_cookies_link_row_label"
+         android:fragment="org.chromium.components.browser_ui.site_settings.SingleCategorySettings" />
++    <!-- Kiwi NXT -->
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="kiwi_tracking_protection"
++        android:title="@string/kiwi_tracking_protection_title"
++        android:summary="@string/kiwi_tracking_protection_summary"
++        android:fragment="org.chromium.chrome.browser.privacy.settings.KiwiTrackingProtectionSettings" />
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:key="do_not_track"
+         android:title="@string/do_not_track_title"
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/KiwiTrackingProtectionSettings.java
+@@ -0,0 +1,116 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.privacy.settings;
++
++import android.os.Bundle;
++
++import androidx.annotation.VisibleForTesting;
++import androidx.preference.Preference;
++
++import org.chromium.base.supplier.MonotonicObservableSupplier;
++import org.chromium.base.supplier.ObservableSuppliers;
++import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.preferences.Pref;
++import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
++import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
++import org.chromium.components.browser_ui.settings.ChromeBaseListPreference;
++import org.chromium.components.browser_ui.settings.SettingsUtils;
++import org.chromium.components.browser_ui.site_settings.SingleCategorySettings;
++import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge;
++import org.chromium.components.content_settings.ContentSettingsType;
++import org.chromium.components.prefs.PrefService;
++import org.chromium.components.user_prefs.UserPrefs;
++
++/** Kiwi NXT: what the browser does so that websites can not recognize the phone. */
++@NullMarked
++public class KiwiTrackingProtectionSettings extends ChromeBaseSettingsFragment {
++    // Also the name of its category in Site settings.
++    @VisibleForTesting static final String PREF_NOISE = "helium_noise";
++    @VisibleForTesting static final String PREF_CALLS_ADDRESS = "kiwi_calls_address";
++
++    // What a call sees, from the least to the most strict. Same as the values of
++    // blink::kWebRTCIPHandling* in webrtc_ip_handling_policy.h.
++    @VisibleForTesting static final String ADDRESS_SHOWN = "default";
++    @VisibleForTesting static final String LOCAL_ADDRESS_HIDDEN = "default_public_interface_only";
++    @VisibleForTesting static final String ONLY_THROUGH_SERVERS = "disable_non_proxied_udp";
++
++    private final SettableMonotonicObservableSupplier<String> mPageTitle =
++            ObservableSuppliers.createMonotonic();
++
++    @Override
++    public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++        SettingsUtils.addPreferencesFromResource(this, R.xml.kiwi_tracking_protection_preferences);
++        mPageTitle.set(getString(R.string.kiwi_tracking_protection_title));
++
++        Preference noise = findPreference(PREF_NOISE);
++        noise.getExtras().putString(SingleCategorySettings.EXTRA_CATEGORY, PREF_NOISE);
++        noise.getExtras()
++                .putString(
++                        SingleCategorySettings.EXTRA_TITLE, getString(R.string.kiwi_noise_title));
++
++        initCallsAddress();
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        Preference noise = findPreference(PREF_NOISE);
++        noise.setSummary(
++                WebsitePreferenceBridge.isCategoryEnabled(
++                                getProfile(), ContentSettingsType.HELIUM_NOISE)
++                        ? R.string.text_on
++                        : R.string.text_off);
++    }
++
++    private void initCallsAddress() {
++        PrefService prefs = UserPrefs.get(getProfile());
++        ChromeBaseListPreference list =
++                (ChromeBaseListPreference) findPreference(PREF_CALLS_ADDRESS);
++        list.setEntries(
++                new String[] {
++                    getString(R.string.kiwi_calls_address_shown),
++                    getString(R.string.kiwi_calls_address_local_hidden),
++                    getString(R.string.kiwi_calls_address_servers)
++                });
++        list.setEntryValues(
++                new String[] {ADDRESS_SHOWN, LOCAL_ADDRESS_HIDDEN, ONLY_THROUGH_SERVERS});
++        list.setValue(getCallsAddress(prefs));
++        // The list puts the chosen title here.
++        list.setSummary("%s");
++        list.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    prefs.setString(Pref.WEB_RTCIP_HANDLING_POLICY, (String) newValue);
++                    // An extension may have taken control of it, as in uBlock Origin.
++                    return newValue.equals(getCallsAddress(prefs));
++                });
++    }
++
++    @VisibleForTesting
++    static String getCallsAddress(PrefService prefs) {
++        String policy = prefs.getString(Pref.WEB_RTCIP_HANDLING_POLICY);
++        if (policy.equals(LOCAL_ADDRESS_HIDDEN) || policy.equals(ONLY_THROUGH_SERVERS)) {
++            return policy;
++        }
++        return ADDRESS_SHOWN;
++    }
++
++    @Override
++    public MonotonicObservableSupplier<String> getPageTitle() {
++        return mPageTitle;
++    }
++
++    @Override
++    public @AnimationType int getAnimationType() {
++        return AnimationType.PROPERTY;
++    }
++
++    public static final ChromeBaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new ChromeBaseSearchIndexProvider(
++                    KiwiTrackingProtectionSettings.class.getName(),
++                    R.xml.kiwi_tracking_protection_preferences);
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
+@@ -63,6 +63,7 @@
+ import org.chromium.chrome.browser.prefetch.settings.StandardPreloadingSettingsFragment;
+ import org.chromium.chrome.browser.privacy.secure_dns.SecureDnsSettings;
+ import org.chromium.chrome.browser.privacy.settings.DoNotTrackSettings;
++import org.chromium.chrome.browser.privacy.settings.KiwiTrackingProtectionSettings;
+ import org.chromium.chrome.browser.privacy.settings.PrivacySettings;
+ import org.chromium.chrome.browser.privacy.settings.UniversalOptOutSettings;
+ import org.chromium.chrome.browser.privacy_guide.PrivacyGuideFragment;
+@@ -310,6 +311,7 @@
+                                     : settingsUrlForPath(THIRD_PARTY_COOKIES_CATEGORY_PATH);
+                         });
+         registerMapping("/doNotTrack", DoNotTrackSettings.class);
++        registerMapping("/kiwiTrackingProtection", KiwiTrackingProtectionSettings.class);
+         registerMapping("/preloadPages", PreloadPagesSettingsFragment.class);
+         registerMapping("/preloadPages/standard", StandardPreloadingSettingsFragment.class);
+         registerMapping("/preloadPages/extended", ExtendedPreloadingSettingsFragment.class);
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
+@@ -39,6 +39,7 @@
+ import org.chromium.chrome.browser.prefetch.settings.PreloadPagesSettingsFragment;
+ import org.chromium.chrome.browser.privacy.secure_dns.SecureDnsSettings;
+ import org.chromium.chrome.browser.privacy.settings.DoNotTrackSettings;
++import org.chromium.chrome.browser.privacy.settings.KiwiTrackingProtectionSettings;
+ import org.chromium.chrome.browser.privacy.settings.PrivacySettings;
+ import org.chromium.chrome.browser.privacy.settings.UniversalOptOutSettings;
+ import org.chromium.chrome.browser.safe_browsing.settings.SafeBrowsingSettingsFragment;
+@@ -96,6 +97,7 @@
+                     ContextualSearchSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     GlicSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     DoNotTrackSettings.SEARCH_INDEX_DATA_PROVIDER,
++                    KiwiTrackingProtectionSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     UniversalOptOutSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     HomepageSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     LegalInformationSettings.SEARCH_INDEX_DATA_PROVIDER,
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1404,6 +1404,24 @@
+       <message name="IDS_UNIVERSAL_OPT_OUT_INFO_TEXT" desc="Subtitle of a setting. It appears below the title: ‘Send an opt-out request to sites regarding use of your data’. Users choose whether they want to send a request to sites about how to treat their user data. This string explains that sites may not respond to the user’s request even when this toggle is on; and, even when they do respond, sites may handle opt-out requests differently based on regional laws. This string appears on its own subpage. The tone should be informative. Clicking on Learn more link opens a help center article, the link tag should not be translated but the 'learn more' text inside the link tag should be translated.">
+         The sites you visit, including Google, are responsible for determining how they respond to this request. Depending on the laws in your region, sites may respond by limiting the sale and sharing of your data or its use for personalized ads. <ph name="BEGIN_LINK">&lt;link&gt;</ph>Learn more<ph name="END_LINK">&lt;/link&gt;</ph>
+       </message>
++      <message name="IDS_KIWI_TRACKING_PROTECTION_TITLE" desc="Title of the settings screen with what the browser does so that websites can not recognize the phone. [CHAR_LIMIT=32]">
++        Anti-tracking protection
++      </message>
++      <message name="IDS_KIWI_TRACKING_PROTECTION_SUMMARY" desc="Summary of the entry that opens the settings screen with what the browser does so that websites can not recognize the phone.">
++        Noise against fingerprinting and what calls can see
++      </message>
++      <message name="IDS_KIWI_CALLS_ADDRESS_TITLE" desc="Title of the setting that chooses which addresses of the phone a call made on a website can see.">
++        What calls can see
++      </message>
++      <message name="IDS_KIWI_CALLS_ADDRESS_SHOWN" desc="Option of the setting that chooses which addresses of the phone a call made on a website can see. The call sees all of them.">
++        Everything, including the address of your phone on the Wi-Fi network
++      </message>
++      <message name="IDS_KIWI_CALLS_ADDRESS_LOCAL_HIDDEN" desc="Option of the setting that chooses which addresses of the phone a call made on a website can see. The call only sees the public address.">
++        Only the address you go out to the internet with (recommended)
++      </message>
++      <message name="IDS_KIWI_CALLS_ADDRESS_SERVERS" desc="Option of the setting that chooses which addresses of the phone a call made on a website can see. The call never connects straight to the other person.">
++        Only through servers. Many calls won’t connect
++      </message>
+       <message name="IDS_CAN_MAKE_PAYMENT_TITLE" desc="Title for preference to allow websites to know whether you have payment methods available through PaymentRequest.CanMakePayment interface">
+         Access payment methods
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,12 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6166275708865024213">Solo a través de servidores. Muchas llamadas no conectan</translation>
++<translation id="317000788767241076">Solo la dirección con la que sales a internet (recomendado)</translation>
++<translation id="771359990761423685">Todo, incluida la dirección de tu teléfono en la red Wi-Fi</translation>
++<translation id="8222536586277078635">Lo que ven las llamadas</translation>
++<translation id="945627072562201835">Ruido contra las huellas y lo que ven las llamadas</translation>
++<translation id="9217038771990319305">Protección contra el rastreo</translation>
+ <translation id="1975924192434674726">El sonido de un video sigue al apagar la pantalla o al abrir otra app u otra pestaña. La imagen se detiene, para ahorrar batería. Puedes pausarlo desde la notificación.</translation>
+ <translation id="5847935525875924729">Seguir sonando con la pantalla apagada</translation>
+ <translation id="203829566065470245">Video y audio</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,12 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="6166275708865024213">Solo a través de servidores. Muchas llamadas no conectan</translation>
++<translation id="317000788767241076">Solo la dirección con la que sales a internet (recomendado)</translation>
++<translation id="771359990761423685">Todo, incluida la dirección de tu teléfono en la red Wi-Fi</translation>
++<translation id="8222536586277078635">Lo que ven las llamadas</translation>
++<translation id="945627072562201835">Ruido contra las huellas y lo que ven las llamadas</translation>
++<translation id="9217038771990319305">Protección contra el rastreo</translation>
+ <translation id="1975924192434674726">El sonido de un video sigue al apagar la pantalla o al abrir otra app u otra pestaña. La imagen se detiene, para ahorrar batería. Puedes pausarlo desde la notificación.</translation>
+ <translation id="5847935525875924729">Seguir sonando con la pantalla apagada</translation>
+ <translation id="203829566065470245">Video y audio</translation>
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -158,8 +158,12 @@
+   registry->RegisterBooleanPref(prefs::kPrintPreviewUseSystemDefaultPrinter,
+                                 false);
+ #endif
+-  registry->RegisterStringPref(prefs::kWebRTCIPHandlingPolicy,
+-                               blink::kWebRTCIPHandlingDisableNonProxiedUdp);
++  // Kiwi NXT: calls connect as usual and only see the address that goes out to
++  // the internet. The mode of ungoogled-chromium, which cuts most of them, can
++  // be chosen in Settings (see KiwiTrackingProtectionSettings.java).
++  registry->RegisterStringPref(
++      prefs::kWebRTCIPHandlingPolicy,
++      blink::kWebRTCIPHandlingDefaultPublicInterfaceOnly);
+   registry->RegisterListPref(prefs::kWebRTCIPHandlingUrl, base::ListValue());
+   registry->RegisterBooleanPref(prefs::kWebRTCPostQuantumKeyAgreement, false);
+   registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());

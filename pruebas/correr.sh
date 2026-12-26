@@ -5,11 +5,12 @@
 #   pruebas/correr.sh                 todas
 #   pruebas/correr.sh publicar apks   solo esas
 #   pruebas/correr.sh devkit          las del DevKit y la Tienda (necesitan node y un Chromium)
+#   ublock-navegador ademas baja un Chrome 138 la primera vez
 #
 # Ninguna toca GitHub, tu llave ni un servidor. Que necesita cada una: pruebas/README.md
 set -uo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS=(publicar firma apks servidor errores arbol tramo ublock extensiones actualizaciones)
+SCRIPTS=(publicar firma apks servidor errores arbol tramo ublock extensiones actualizaciones ublock-navegador)
 DEVKIT=(peticiones aplicacion aplicacion2 sesion fuentes incluidas tienda tema diseno)
 DEVKIT_TIEMPOS=(red rendimiento)
 PEDIDAS=("$@")
@@ -20,12 +21,15 @@ trap 'rm -rf "$LOGS"' EXIT
 declare -A PID
 lanzar() { local n="$1"; shift; "$@" > "$LOGS/${n//\//-}" 2>&1 & PID[$n]=$!; }
 
+# Una sola instalacion antes de lanzar nada: el DevKit y ublock-navegador usan la misma carpeta.
+if [[ " ${PEDIDAS[*]} " == *" devkit "* || " ${PEDIDAS[*]} " == *" ublock-navegador "* ]] \
+   && [[ ! -d "$AQUI/devkit/node_modules/playwright" ]]; then
+  echo "Instalo lo que usan las pruebas del DevKit..."
+  (cd "$AQUI/devkit" && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-fund --no-audit --silent) || exit 1
+fi
+
 for p in "${PEDIDAS[@]}"; do
   if [[ "$p" == devkit ]]; then
-    if [[ ! -d "$AQUI/devkit/node_modules/playwright" ]]; then
-      echo "Instalo lo que usan las pruebas del DevKit..."
-      (cd "$AQUI/devkit" && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-fund --no-audit --silent) || exit 1
-    fi
     for d in "${DEVKIT[@]}"; do lanzar "devkit/$d" node "$AQUI/devkit/$d.js"; done
   elif [[ -f "$AQUI/$p.sh" && "$p" != util && "$p" != correr ]]; then
     lanzar "$p" bash "$AQUI/$p.sh"

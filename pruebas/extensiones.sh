@@ -133,7 +133,7 @@ ok "las 32 combinaciones cumplen las 3 reglas" test "$fallas" = 0
 # --- 3. Lo mismo a lo largo de varios arranques, con las funciones que leen y guardan estado.json ---
 { echo '#include <iostream>'; echo '#include "base-minima.h"'
   cat <<'M'
-struct ExtensionIncluida { std::string id, version, nombre; };
+struct ExtensionIncluida { std::string id, version, nombre, cambios; };
 base::DictValue g_estado;  // el estado.json
 base::DictValue LeerEstado(const base::FilePath&) { return g_estado; }
 void GuardarEstado(const base::FilePath&, const base::DictValue& e) { g_estado = e; }
@@ -147,31 +147,32 @@ struct Nada { template <class T> Nada& operator<<(const T&) { return *this; } };
 #define LOG(nivel) Nada()
 Nada& operator<<(Nada& n, const base::FilePath&) { return n; }
 M
-  sacar "$T/instalador.cc.txt" kQuitadas Revision Pendiente Accion Decidir PrepararEnDisco RecordarInstalada RecordarQuitada || exit 1
+  sacar "$T/instalador.cc.txt" kQuitadas kCambios Revision Pendiente Accion Decidir PrepararEnDisco RecordarInstalada RecordarQuitada || exit 1
   cat <<'M'
 // Uso: programa PASO...  Al final dice la version instalada, o "falta".
-//   abre=VERSION    abre un navegador que trae esa version
+//   abre=VERSION    abre un navegador que trae esa version (VERSION+x: con los cambios x de Kiwi NXT)
 //   pierde          la carpeta desaparece      quita     la quita el usuario
 //   pone=VERSION    la instala el usuario      viejo=V   estado.json de un APK anterior
 //   otra / sin-otra el usuario tiene (o ya no) otra extension con el mismo nombre
 int main(int argc, char** argv) {
   const base::FilePath carpeta("/perfil");
-  std::string instalada; bool otra = false;
+  std::string instalada, con; bool otra = false;
   for (int i = 1; i < argc; ++i) {
     const std::string paso = argv[i], v = paso.substr(paso.find('=') + 1);
     if (paso.starts_with("abre=")) {
-      Revision r; r.incluida = {"id", v, "uBlock Origin"};
+      const size_t mas = v.find('+');
+      Revision r; r.incluida = {"id", v.substr(0, mas), "uBlock Origin", mas == std::string::npos ? "" : v.substr(mas + 1)};
       r.instalada = !instalada.empty(); r.version_instalada = instalada; r.mismo_nombre = otra && !r.instalada;
-      for (const Pendiente& p : PrepararEnDisco(carpeta, {r})) { instalada = p.version; RecordarInstalada(carpeta, p); }
+      for (const Pendiente& p : PrepararEnDisco(carpeta, {r})) { instalada = p.version; con = p.cambios; RecordarInstalada(carpeta, p); }
     } else if (paso == "pierde") { instalada.clear();
     } else if (paso == "quita") { instalada.clear(); RecordarQuitada(carpeta, "id");
-    } else if (paso.starts_with("pone=")) { instalada = v;
+    } else if (paso.starts_with("pone=")) { instalada = v; con.clear();
     } else if (paso.starts_with("viejo=")) { g_estado.Set("id", v);
     } else if (paso == "otra") { otra = true;
     } else if (paso == "sin-otra") { otra = false; if (instalada.empty()) RecordarQuitada(carpeta, "id");
     } else { return 2; }
   }
-  std::cout << (instalada.empty() ? "falta" : instalada);
+  std::cout << (instalada.empty() ? "falta" : instalada) << (con.empty() || instalada.empty() ? "" : "+" + con);
 }
 M
 } > "$T/vida.cc"
@@ -193,6 +194,11 @@ ok "puso a mano una mas nueva: no se baja al reabrir"      queda 0.2.0 abre=1.3.
 ok "la quito con el numero viejo: no vuelve con el nuevo"  queda falta abre=1.3.1 quita abre=0.1.5
 ok "la 1.3.1 la puso el usuario: no se toca"               queda 1.3.1 pone=1.3.1 abre=0.1.5
 ok "la puso el usuario desde el principio: no se toca"     queda 0.9   pone=0.9 abre=1.0
+ok "misma version con cambios de Kiwi NXT: le llegan"      queda 1.0+a abre=1.0 abre=1.0+a abre=1.0+a
+ok "y a quien la tenia con un APK anterior"                queda 1.0+a viejo=1.0 pone=1.0 abre=1.0+a
+ok "si esos cambios cambian, le llegan los nuevos"         queda 1.0+b abre=1.0+a abre=1.0+b
+ok "la quito: no vuelve por traer cambios"                 queda falta abre=1.0 quita abre=1.0+a
+ok "puso a mano una mas nueva: no se la cambian"           queda 2.0   abre=1.0+a pone=2.0 abre=1.0+b
 ok "el usuario tiene otra igual: no se agrega"             queda falta otra abre=1.0 abre=1.1
 ok "quita esa otra: la incluida no aparece en su lugar"    queda falta otra abre=1.0 sin-otra abre=1.0
 fin

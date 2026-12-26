@@ -51,7 +51,7 @@ Al 26 de diciembre de 2026:
 - **En el código:** Chromium 159.0.8154.112, con las 3 etapas de la interfaz limpia ya fusionadas (pull request 59, 60 y 61).
 - **Compilada, sin probar en un teléfono:** la 159, que es esa r1. La corrida 17 de GitHub (`51829720599`) continuó la 16 con el arreglo de la unión (INFORME 10.60) y terminó bien el 25 de diciembre. Su `KiwiNXT-arm64` se puede bajar hasta el 24 de enero de 2027. Trae el DevKit 0.2.1 y las extensiones sin fijar en la barra (INFORME 10.59).
 - **Compilando:** la corrida `51912095574`, que Osmin lanzó el 26 de diciembre desde `main`. Trae 3 cambios chicos tomados de Helium, para extensiones y depuración (INFORME 10.61), la etapa 1 de la interfaz limpia: el interruptor, el ahorro de memoria y 3 apagados más de Helium (INFORME 10.62), la etapa 2: elegir los botones, el nombre del sitio al leer y el tema negro puro (INFORME 10.63), y la etapa 3: el panel lateral de pestañas (INFORME 10.64). Todo lo que se ve viene apagado de fábrica: el navegador arranca con la interfaz clásica de Kiwi.
-- **Sin compilar:** la etapa 4, con menos telemetría, descargas con otra app y sonido con la pantalla apagada (INFORME 10.65). Lo opcional viene apagado. Entra en la compilación que siga a esa.
+- **Sin compilar:** la etapa 4, con menos telemetría, descargas con otra app y sonido con la pantalla apagada (INFORME 10.65). Lo opcional viene apagado. Tampoco está compilada la protección tomada de Helium: ruido contra el rastreo, rastreadores disfrazados en uBlock Origin, dirección local oculta en llamadas y límite de cuadros por segundo (INFORME 10.66). Las dos entran en la compilación que siga a esa.
 - **Si se compila en un servidor rentado y falla:** `windows/4-bajar-errores.bat` baja `kiwi-next-errores.txt`, y el arreglo sigue desde lo ya compilado (INFORME 10.56).
 
 Lo que trae:
@@ -60,7 +60,7 @@ Lo que trae:
 2. **Parche `kiwi-sin-aviso-depuracion`**: en Android oculta por defecto el aviso "la extensión empezó a depurar este navegador". Ese aviso salía enorme arriba, estorbaba, y al descartarlo (swipe o Cancelar) cerraba la extensión que estaba depurando. Ahora no aparece. Para volver a verlo: `chrome://flags/#kiwi-mostrar-aviso-depuracion`.
 3. **El resto de la base ya puesta al día**: extensiones incluidas (DevKit, Kiwi NXT Tienda y Tamper Dev preinstaladas), extensiones .zip sin modo desarrollador, uBlock Origin incluido, DNS seguro (Quad9 y más), aislamiento de sitios como Chrome, `chrome://extensions` adaptado a pantallas chicas y grandes, rebranding a Kiwi NXT.
 
-**Verificación:** `scripts/06-probar-version.sh` confirma que los parches de la base y de Kiwi entran en Chromium 159.0.8154.112. `pruebas/correr.sh`: 534 comprobaciones.
+**Verificación:** `scripts/06-probar-version.sh` confirma que los parches de la base y de Kiwi entran en Chromium 159.0.8154.112. `pruebas/correr.sh`: 552 comprobaciones.
 
 **Confirmado en un Galaxy S10 (23 dic 2026, primer APK con las 10 funciones):** el DevKit, Tamper Dev y el aviso de depuración oculto. De esa prueba salieron las correcciones de la sección 10.46 del INFORME.
 
@@ -154,12 +154,12 @@ Además, en el DevKit: modo oscuro propio y tamaño por dispositivo (0.2.0) y pa
 ## 8. Qué sigue
 
 1. Instalar en el teléfono el `KiwiNXT-arm64` de la corrida 17 (`51829720599`) y pasar la lista de `docs/PLAN-CHROMIUM-159.md`, sección 8.
-2. Esperar la corrida `51912095574`, que trae INFORME 10.61 a 10.64, y probar ese APK. Después, compilar la etapa 4 sobre ese avance: **Run workflow** en la rama que la tenga y `51912095574` en `continuar_run`. El avance guardado dura 3 días; después se compila de cero.
+2. Esperar la corrida `51912095574`, que trae INFORME 10.61 a 10.64, y probar ese APK. Después, compilar la etapa 4 y la protección de Helium sobre ese avance: **Run workflow** en la rama que la tenga y `51912095574` en `continuar_run`. El avance guardado dura 3 días; después se compila de cero.
 3. Publicar esa compilación y pasar los README a la 159 cuando sea la versión estable.
 4. DevKit 0.2.1: probarlo en ese mismo APK, que ya lo trae.
 5. Extensiones sin fijar (INFORME 10.59): van en el mismo APK. Al publicarlo, rehacer la captura del menú de extensiones.
 6. Interfaz limpia: probar las 3 etapas en el teléfono (Ajustes > **Apariencia**, listas en INFORME 10.63 y 10.64). Con la 3 queda completo el plan de `docs/PLAN-CHROMIUM-159.md`, sección 9.2.
-7. Etapa 4: probar en el teléfono la lista de INFORME 10.65. Las etapas 5 a 7 (reproductor de video, modo ligero y protección extra) están en `docs/PLAN-LIGERO-Y-EXTRAS.md`.
+7. Probar en el teléfono las listas de INFORME 10.65 (etapa 4) y 10.66 (protección). Quedan la etapa 5, el reproductor de video, y el resto de la 6, el modo ligero: `docs/PLAN-LIGERO-Y-EXTRAS.md`.
 8. Más adelante: Chromium 160 cuando sea estable, y las mejoras de seguridad y privacidad que quedaron para después en `docs/PLAN-CHROMIUM-159.md`.
 
 ---

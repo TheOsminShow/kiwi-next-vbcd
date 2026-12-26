@@ -1,0 +1,58 @@
+description: Kiwi NXT - deja ver a todos la opcion de Chromium que pide a los sitios no vender ni compartir tus datos (Global Privacy Control). Chromium 159 la trae escondida y solo la ensena donde una ley lo exige. Viene apagada, en Privacidad y seguridad. En lugares como California los sitios estan obligados a respetarla.
+author: Kiwi NXT
+
+---
+--- a/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/UniversalOptOutSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/UniversalOptOutSettings.java
+@@ -43,7 +43,7 @@
+ 
+     @VisibleForTesting
+     static final String UNIVERSAL_OPT_OUT_LEARN_MORE_URL =
+-            "https://support.google.com/chrome?p=opt_out_request";
++            "https://globalprivacycontrol.org";
+ 
+     private final SettableMonotonicObservableSupplier<String> mPageTitle =
+             ObservableSuppliers.createMonotonic();
+@@ -99,14 +99,9 @@
+     }
+ 
+     public static boolean shouldShowUniversalOptOutSettings(Profile profile) {
+-        if (!ChromeFeatureList.isEnabled(ChromeFeatureList.UNIVERSAL_OPT_OUT_SETTINGS)
+-                || !ChromeFeatureList.isEnabled(ChromeFeatureList.UNIVERSAL_OPT_OUT)) {
+-            return false;
+-        }
+-
+-        PrefService userPrefs = UserPrefs.get(profile);
+-        return userPrefs.getBoolean(Pref.UNIVERSAL_OPT_OUT_ENABLED)
+-                || PrivacyPreferencesManagerImpl.getInstance().isUniversalOptOutEligible(profile);
++        // Kiwi NXT: for everyone, not only where a law asks for it.
++        return ChromeFeatureList.isEnabled(ChromeFeatureList.UNIVERSAL_OPT_OUT_SETTINGS)
++                && ChromeFeatureList.isEnabled(ChromeFeatureList.UNIVERSAL_OPT_OUT);
+     }
+ 
+     public static final ChromeBaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
+--- a/components/universal_optout/features.cc
++++ b/components/universal_optout/features.cc
+@@ -26,7 +26,8 @@
+ BASE_FEATURE(kUniversalOptOutExtensionSilent,
+              base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+-BASE_FEATURE(kUniversalOptOutSettings, base::FEATURE_DISABLED_BY_DEFAULT);
++// Kiwi NXT: the setting is available to everyone.
++BASE_FEATURE(kUniversalOptOutSettings, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kUniversalOptOutUpdateOnGeoLocationChanged,
+              base::FEATURE_ENABLED_BY_DEFAULT);
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -3708,8 +3708,9 @@
+     },
+     {
+       // Gates the navigator.globalPrivacyControl JavaScript API.
++      // Kiwi NXT: on, so that the setting reaches the pages.
+       name: "GlobalPrivacyControlApi",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       name: "GlobalPrivacyControlForce",

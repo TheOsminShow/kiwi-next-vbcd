@@ -243,6 +243,8 @@ Apagar las opciones de realidad virtual no bastaba. Chromium mete siempre un mó
 | `kiwi-guardar-sin-contar-espacio` | Las extensiones con espacio ilimitado, como uBlock Origin, guardan su primer dato sin que se lea antes todo lo guardado |
 | `kiwi-eventos-sin-tarea-de-estadistica` | Quita una tarea que se programaba por cada evento de extensión y solo servía para estadísticas |
 
+**Agregado el 26 de diciembre** (INFORME 10.66): la protección contra el rastreo de Helium, el límite de cuadros por segundo y un uBlock Origin más ligero. Son 9 parches y van en la compilación siguiente.
+
 **Para después de la 159:**
 
 | Idea | Por qué espera |

@@ -1,0 +1,552 @@
+description: Kiwi NXT - pantalla "Rendimiento y bateria" en Ajustes, con un limite de cuadros por segundo: sin limite (de fabrica), 60, 30, o 30 solo con el ahorro de bateria del telefono. Con menos cuadros se trabaja menos al deslizar, jugar o ver animaciones. Usa el freno que Chromium trae para el ahorro de bateria de las computadoras, y lo vuelve a poner cuando Android cierra el proceso de graficos. La idea es del limite de cuadros de Helium.
+author: Kiwi NXT
+
+---
+--- a/chrome/android/BUILD.gn
++++ b/chrome/android/BUILD.gn
+@@ -2868,6 +2868,7 @@
+       "java/src/org/chromium/chrome/browser/notifications/PushMessagingServiceBridge.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/DisplayAgent.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/FindsAgent.java",
++      "java/src/org/chromium/chrome/browser/performance/KiwiFrameLimit.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/NotificationSchedulerTask.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/TipsAgent.java",
+       "java/src/org/chromium/chrome/browser/offlinepages/AutoFetchNotifier.java",
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -709,6 +709,7 @@
+   "java/res/xml/homepage_preferences.xml",
+   "java/res/xml/kiwi_bar_buttons_preferences.xml",
+   "java/res/xml/kiwi_media_preferences.xml",
++  "java/res/xml/kiwi_performance_preferences.xml",
+   "java/res/xml/kiwi_tab_view_preferences.xml",
+   "java/res/xml/kiwi_tracking_protection_preferences.xml",
+   "java/res/xml/legal_information_preferences.xml",
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -1005,6 +1005,8 @@
+   "java/src/org/chromium/chrome/browser/payments/ui/ShoppingCart.java",
+   "java/src/org/chromium/chrome/browser/pdf/PdfFragmentViewTrackerImpl.java",
+   "java/src/org/chromium/chrome/browser/pdf/PdfPageIphController.java",
++  "java/src/org/chromium/chrome/browser/performance/KiwiFrameLimit.java",
++  "java/src/org/chromium/chrome/browser/performance/KiwiPerformanceSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/permissions/PermissionBlockedDialog.java",
+   "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
+   "java/src/org/chromium/chrome/browser/photo_picker/DecoderServiceImpl.java",
+--- /dev/null
++++ b/chrome/android/java/res/xml/kiwi_performance_preferences.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
++        android:key="kiwi_frame_limit"
++        android:title="@string/kiwi_frame_limit_title"
++        android:dialogTitle="@string/kiwi_frame_limit_title"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.TextMessagePreference
++        android:key="kiwi_frame_limit_info"
++        android:summary="@string/kiwi_frame_limit_info" />
++
++</PreferenceScreen>
+--- a/chrome/android/java/res/xml/main_preferences.xml
++++ b/chrome/android/java/res/xml/main_preferences.xml
+@@ -121,14 +121,19 @@
+         android:order="30"
+         android:title="@string/kiwi_media_title"/>
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:fragment="org.chromium.chrome.browser.performance.KiwiPerformanceSettingsFragment"
++        android:key="kiwi_performance"
++        android:order="31"
++        android:title="@string/kiwi_performance_title"/>
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:fragment="org.chromium.chrome.browser.tracing.settings.DeveloperSettings"
+         android:key="developer"
+-        android:order="31"
++        android:order="32"
+         android:title="Developer options"/>
+     <org.chromium.components.browser_ui.settings.ChromeBasePreference
+         android:fragment="org.chromium.chrome.browser.about_settings.AboutChromeSettings"
+         android:key="about_chrome"
+-        android:order="32"
++        android:order="33"
+         android:title="@string/prefs_about_chrome"/>
+ 
+ </PreferenceScreen>
+--- a/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
+@@ -90,6 +90,7 @@
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactory;
+ import org.chromium.chrome.browser.partnercustomizations.PartnerBrowserCustomizations;
+ import org.chromium.chrome.browser.pdf.PdfUtils;
++import org.chromium.chrome.browser.performance.KiwiFrameLimit;
+ import org.chromium.chrome.browser.photo_picker.DecoderService;
+ import org.chromium.chrome.browser.preferences.AllPreferenceKeyRegistries;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+@@ -438,6 +439,9 @@
+ 
+         PrivacyPreferencesManagerImpl.getInstance().onNativeInitialized();
+ 
++        // Kiwi NXT: before the first page draws.
++        KiwiFrameLimit.update();
++
+         // Give BookmarkModel a provider of PartnerBookmark.BookmarkIterator so that
+         // PartnerBookmarksShim can be loaded lazily when BookmarkModel is needed.
+         BookmarkModel.setPartnerBookmarkIteratorProvider(
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/performance/KiwiFrameLimit.java
+@@ -0,0 +1,95 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.performance;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.PowerManager;
++
++import org.jni_zero.NativeMethods;
++
++import org.chromium.base.ContextUtils;
++import org.chromium.base.ThreadUtils;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.preferences.KiwiPreferences.FrameLimit;
++
++/**
++ * Kiwi NXT: the most frames per second that the browser draws. With fewer, the phone works less
++ * while a page moves, and the movement looks less smooth.
++ */
++@NullMarked
++public class KiwiFrameLimit {
++    private static final int NO_LIMIT = 0;
++
++    // What the native side was last told.
++    private static int sFramesPerSecond = NO_LIMIT;
++    // Only while the choice depends on the battery saver of the phone.
++    private static @Nullable BroadcastReceiver sBatterySaverReceiver;
++
++    private KiwiFrameLimit() {}
++
++    /** Applies the chosen limit. Must be called when it changes, and when the browser starts. */
++    public static void update() {
++        ThreadUtils.assertOnUiThread();
++
++        boolean followsBatterySaver = KiwiPreferences.getFrameLimit() == FrameLimit.BATTERY_SAVER;
++        if (followsBatterySaver && sBatterySaverReceiver == null) {
++            sBatterySaverReceiver =
++                    new BroadcastReceiver() {
++                        @Override
++                        public void onReceive(Context context, Intent intent) {
++                            apply();
++                        }
++                    };
++            ContextUtils.registerProtectedBroadcastReceiver(
++                    ContextUtils.getApplicationContext(),
++                    sBatterySaverReceiver,
++                    new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
++        } else if (!followsBatterySaver && sBatterySaverReceiver != null) {
++            ContextUtils.getApplicationContext().unregisterReceiver(sBatterySaverReceiver);
++            sBatterySaverReceiver = null;
++        }
++        apply();
++    }
++
++    private static void apply() {
++        int framesPerSecond = getFramesPerSecond();
++        if (framesPerSecond == sFramesPerSecond) return;
++
++        sFramesPerSecond = framesPerSecond;
++        KiwiFrameLimitJni.get().setLimit(framesPerSecond);
++    }
++
++    private static int getFramesPerSecond() {
++        switch (KiwiPreferences.getFrameLimit()) {
++            case FrameLimit.FPS_60:
++                return 60;
++            case FrameLimit.FPS_30:
++                return 30;
++            case FrameLimit.BATTERY_SAVER:
++                return isBatterySaverOn() ? 30 : NO_LIMIT;
++            default:
++                return NO_LIMIT;
++        }
++    }
++
++    private static boolean isBatterySaverOn() {
++        PowerManager powerManager =
++                (PowerManager)
++                        ContextUtils.getApplicationContext()
++                                .getSystemService(Context.POWER_SERVICE);
++        return powerManager != null && powerManager.isPowerSaveMode();
++    }
++
++    @NativeMethods
++    interface Natives {
++        /** 0 means no limit. */
++        void setLimit(int framesPerSecond);
++    }
++}
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/performance/KiwiPerformanceSettingsFragment.java
+@@ -0,0 +1,81 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.performance;
++
++import android.os.Bundle;
++
++import org.chromium.base.supplier.MonotonicObservableSupplier;
++import org.chromium.base.supplier.ObservableSuppliers;
++import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.preferences.KiwiPreferences.FrameLimit;
++import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
++import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
++import org.chromium.components.browser_ui.settings.ChromeBaseListPreference;
++import org.chromium.components.browser_ui.settings.SettingsUtils;
++
++/** Kiwi NXT: the options that save battery in exchange for something else. */
++@NullMarked
++public class KiwiPerformanceSettingsFragment extends ChromeBaseSettingsFragment {
++    private static final String PREF_FRAME_LIMIT = "kiwi_frame_limit";
++
++    private final SettableMonotonicObservableSupplier<String> mPageTitle =
++            ObservableSuppliers.createMonotonic();
++
++    @Override
++    public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++        SettingsUtils.addPreferencesFromResource(this, R.xml.kiwi_performance_preferences);
++        mPageTitle.set(getString(R.string.kiwi_performance_title));
++
++        ChromeBaseListPreference frameLimit =
++                (ChromeBaseListPreference) findPreference(PREF_FRAME_LIMIT);
++        frameLimit.setEntries(
++                new String[] {
++                    getString(R.string.kiwi_frame_limit_off),
++                    getString(R.string.kiwi_frame_limit_battery_saver),
++                    getString(R.string.kiwi_frame_limit_60),
++                    getString(R.string.kiwi_frame_limit_30)
++                });
++        frameLimit.setEntryValues(
++                new String[] {
++                    String.valueOf(FrameLimit.OFF),
++                    String.valueOf(FrameLimit.BATTERY_SAVER),
++                    String.valueOf(FrameLimit.FPS_60),
++                    String.valueOf(FrameLimit.FPS_30)
++                });
++        frameLimit.setValue(String.valueOf(KiwiPreferences.getFrameLimit()));
++        // The list puts the chosen title here.
++        frameLimit.setSummary("%s");
++        frameLimit.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiPreferences.setFrameLimit(Integer.parseInt((String) newValue));
++                    KiwiFrameLimit.update();
++                    return true;
++                });
++    }
++
++    @Override
++    public MonotonicObservableSupplier<String> getPageTitle() {
++        return mPageTitle;
++    }
++
++    @Override
++    public @AnimationType int getAnimationType() {
++        return AnimationType.PROPERTY;
++    }
++
++    @Override
++    public @Nullable String getMainMenuKey() {
++        return "kiwi_performance";
++    }
++
++    public static final ChromeBaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new ChromeBaseSearchIndexProvider(
++                    KiwiPerformanceSettingsFragment.class.getName(),
++                    R.xml.kiwi_performance_preferences);
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/MainSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/MainSettings.java
+@@ -135,6 +135,7 @@
+     static final String PREF_CONTENT_SETTINGS = "content_settings";
+     static final String PREF_LANGUAGES = "languages";
+     static final String PREF_KIWI_MEDIA = "kiwi_media";
++    static final String PREF_KIWI_PERFORMANCE = "kiwi_performance";
+     static final String PREF_ABOUT_CHROME = "about_chrome";
+ 
+     // Tag for Fragment backstack entry loading the search results into the display fragment.
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
+@@ -58,6 +58,7 @@
+ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
+ import org.chromium.chrome.browser.night_mode.settings.KiwiAdvancedDarkModeFragment;
+ import org.chromium.chrome.browser.night_mode.settings.ThemeSettingsFragment;
++import org.chromium.chrome.browser.performance.KiwiPerformanceSettingsFragment;
+ import org.chromium.chrome.browser.prefetch.settings.ExtendedPreloadingSettingsFragment;
+ import org.chromium.chrome.browser.prefetch.settings.PreloadPagesSettingsFragment;
+ import org.chromium.chrome.browser.prefetch.settings.StandardPreloadingSettingsFragment;
+@@ -368,6 +369,7 @@
+         registerMapping("/bookmarkBar", BookmarkBarSettingsFragment.class);
+         registerMapping("/kiwiBarButtons", KiwiBarButtonsSettingsFragment.class);
+         registerMapping("/kiwiMedia", KiwiMediaSettingsFragment.class);
++        registerMapping("/kiwiPerformance", KiwiPerformanceSettingsFragment.class);
+         registerMapping("/kiwiTabView", KiwiTabViewSettingsFragment.class);
+         registerMapping("/theme", ThemeSettingsFragment.class);
+         registerMapping("/kiwiAdvancedDarkMode", KiwiAdvancedDarkModeFragment.class);
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsIconFactory.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsIconFactory.java
+@@ -100,6 +100,9 @@
+                             MainSettings.PREF_KIWI_MEDIA,
+                             new RowIcon(R.drawable.ic_headphones_24dp, IconColor.NEUTRAL)),
+                     Map.entry(
++                            MainSettings.PREF_KIWI_PERFORMANCE,
++                            new RowIcon(R.drawable.ic_speed_24dp, IconColor.NEUTRAL)),
++                    Map.entry(
+                             MainSettings.PREF_ACCESSIBILITY,
+                             new RowIcon(R.drawable.settings_accessibility_24dp, IconColor.NEUTRAL)),
+                     Map.entry(
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
+@@ -36,6 +36,7 @@
+ import org.chromium.chrome.browser.media.KiwiMediaSettingsFragment;
+ import org.chromium.chrome.browser.night_mode.settings.KiwiAdvancedDarkModeFragment;
+ import org.chromium.chrome.browser.night_mode.settings.ThemeSettingsFragment;
++import org.chromium.chrome.browser.performance.KiwiPerformanceSettingsFragment;
+ import org.chromium.chrome.browser.prefetch.settings.PreloadPagesSettingsFragment;
+ import org.chromium.chrome.browser.privacy.secure_dns.SecureDnsSettings;
+ import org.chromium.chrome.browser.privacy.settings.DoNotTrackSettings;
+@@ -151,6 +152,7 @@
+                     KiwiAdvancedDarkModeFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     DownloadSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     KiwiMediaSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
++                    KiwiPerformanceSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     DeveloperSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     TracingSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     TracingCategoriesSettings.SEARCH_INDEX_DATA_PROVIDER);
+--- a/chrome/browser/android/BUILD.gn
++++ b/chrome/browser/android/BUILD.gn
+@@ -541,6 +541,7 @@
+       "initialize_feature_list_android.cc",
+       "initialize_feature_list_android.h",
+       "intent_handler.cc",
++      "kiwi_frame_limit.cc",
+       "media/media_capture_devices_dispatcher_android.cc",
+       "messages_resource_mapper_initializer.cc",
+       "metrics/android_atoms_logger.cc",
+--- /dev/null
++++ b/chrome/browser/android/kiwi_frame_limit.cc
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include <jni.h>
++
++#include "base/time/time.h"
++#include "content/public/browser/frame_rate_throttling.h"
++
++// Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/android/chrome_jni_headers/KiwiFrameLimit_jni.h"
++
++// Kiwi NXT: 0 means no limit.
++static void JNI_KiwiFrameLimit_SetLimit(JNIEnv* env, int frames_per_second) {
++  if (frames_per_second <= 0) {
++    content::StopThrottlingAllFrameSinks();
++    return;
++  }
++  // The pages draw in some of the refreshes of the screen: all of them, one of
++  // every two... With the exact interval, a screen whose speed is not a multiple
++  // of the limit, as with 90 Hz and 60 frames, would jump from one to the other.
++  // A bit more always gives the one that stays under the limit.
++  constexpr double kMargin = 1.05;
++  content::StartThrottlingAllFrameSinks(base::Hertz(frames_per_second) *
++                                        kMargin);
++}
++
++DEFINE_JNI(KiwiFrameLimit)
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -539,6 +539,7 @@
+     public static final String KIWI_DOWNLOAD_APP_COOKIES = "Chrome.Kiwi.DownloadAppCookies";
+     public static final String KIWI_DOWNLOAD_APP_ON = "Chrome.Kiwi.DownloadAppOn";
+     public static final String KIWI_EDGE_SWIPE_NAVIGATION = "Chrome.Kiwi.EdgeSwipeNavigation";
++    public static final String KIWI_FRAME_LIMIT = "Chrome.Kiwi.FrameLimit";
+     public static final String KIWI_KEEP_BAR_TEXT = "Chrome.Kiwi.KeepBarText";
+     public static final String KIWI_MENU_EXTENSIONS_FIRST = "Chrome.Kiwi.MenuExtensionsFirst";
+     public static final String KIWI_NIGHT_CONTRAST = "Chrome.Kiwi.NightContrast";
+@@ -1335,6 +1336,7 @@
+                 KIWI_DOWNLOAD_APP_COOKIES,
+                 KIWI_DOWNLOAD_APP_ON,
+                 KIWI_EDGE_SWIPE_NAVIGATION,
++                KIWI_FRAME_LIMIT,
+                 KIWI_KEEP_BAR_TEXT,
+                 KIWI_MENU_EXTENSIONS_FIRST,
+                 KIWI_NIGHT_CONTRAST,
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
+@@ -65,6 +65,17 @@
+         int RIGHT = 2;
+     }
+ 
++    /** How many frames per second to draw at most. These values are stored: do not change them. */
++    @IntDef({FrameLimit.OFF, FrameLimit.FPS_60, FrameLimit.FPS_30, FrameLimit.BATTERY_SAVER})
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface FrameLimit {
++        int OFF = 0;
++        int FPS_60 = 1;
++        int FPS_30 = 2;
++        // 30 while the battery saver of the phone is on.
++        int BATTERY_SAVER = 3;
++    }
++
+     private static @Nullable Integer sTabViewInUse;
+ 
+     private KiwiPreferences() {}
+@@ -110,6 +121,22 @@
+                 .writeInt(ChromePreferenceKeys.KIWI_BAR_BUTTON_EXTRA, button);
+     }
+ 
++    /** How many frames per second to draw at most, or that there is no limit. */
++    public static @FrameLimit int getFrameLimit() {
++        int limit =
++                ChromeSharedPreferences.getInstance()
++                        .readInt(ChromePreferenceKeys.KIWI_FRAME_LIMIT, FrameLimit.OFF);
++        return limit > FrameLimit.OFF && limit <= FrameLimit.BATTERY_SAVER
++                ? limit
++                : FrameLimit.OFF;
++    }
++
++    /** Stores how many frames per second to draw at most. */
++    public static void setFrameLimit(@FrameLimit int limit) {
++        ChromeSharedPreferences.getInstance()
++                .writeInt(ChromePreferenceKeys.KIWI_FRAME_LIMIT, limit);
++    }
++
+     /** The side of the panel with the tabs, or that it is off. */
+     public static @TabPanel int getTabPanel() {
+         int side =
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -2510,6 +2510,27 @@
+       <message name="IDS_KIWI_BACKGROUND_AUDIO_SUMMARY" desc="Summary of the switch that lets the sound of videos go on when the screen is off or the user is in another app.">
+         The sound of a video goes on when you turn off the screen or open another app or tab. The picture stops, to save battery. You can pause it from the notification.
+       </message>
++      <message name="IDS_KIWI_PERFORMANCE_TITLE" desc="Title of the settings screen with the options that save battery. [CHAR_LIMIT=32]">
++        Performance and battery
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_TITLE" desc="Title of the setting that chooses how many frames per second the browser draws at most.">
++        Frames per second limit
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_OFF" desc="Option of the setting that chooses how many frames per second the browser draws at most. There is no limit.">
++        No limit, at the speed of your screen
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_BATTERY_SAVER" desc="Option of the setting that chooses how many frames per second the browser draws at most.">
++        30, only with your phone’s battery saver on
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_60" desc="Option of the setting that chooses how many frames per second the browser draws at most.">
++        Up to 60, for screens of 90 Hz or more
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_30" desc="Option of the setting that chooses how many frames per second the browser draws at most.">
++        Up to 30, saves the most
++      </message>
++      <message name="IDS_KIWI_FRAME_LIMIT_INFO" desc="Explains the setting that chooses how many frames per second the browser draws at most.">
++        With fewer frames, your phone works less while you scroll, play or watch something moving, and the movement looks less smooth. A page that stands still uses the same with any option.
++      </message>
+       <message name="IDS_AUTO_OPEN_PDF_ENABLED_WITH_APP_DESCRIPTION" desc="Description for preference that allows another app to automatically open a pdf after download completion if the download is triggered by an external app.">
+         Downloaded PDFs automatically open with <ph name="APP_NAME">%1$s<ex>Drive PDF Viewer</ex></ph>
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,13 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="8026596745797816782">Con menos cuadros, tu teléfono trabaja menos mientras deslizas, juegas o ves algo en movimiento, y el movimiento se ve menos fluido. Una página quieta gasta lo mismo con cualquier opción.</translation>
++<translation id="5650228126685701780">Hasta 30, lo que más ahorra</translation>
++<translation id="7382023411914185264">Hasta 60, para pantallas de 90 Hz o más</translation>
++<translation id="8942314359909792496">30, solo con el ahorro de batería del teléfono activo</translation>
++<translation id="704768974834526420">Sin límite, a la velocidad de tu pantalla</translation>
++<translation id="2410245066665990515">Límite de cuadros por segundo</translation>
++<translation id="6228217420980547121">Rendimiento y batería</translation>
+ <translation id="7846428465596975153">Puede abrir sitios en redes que los bloquean por su nombre. No esconde qué sitios visitas. Si un sitio deja de cargar, apágalo.</translation>
+ <translation id="5472087226189191588">Partir el inicio de las conexiones seguras</translation>
+ <translation id="6166275708865024213">Solo a través de servidores. Muchas llamadas no conectan</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,13 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="8026596745797816782">Con menos cuadros, tu teléfono trabaja menos mientras deslizas, juegas o ves algo en movimiento, y el movimiento se ve menos fluido. Una página quieta gasta lo mismo con cualquier opción.</translation>
++<translation id="5650228126685701780">Hasta 30, lo que más ahorra</translation>
++<translation id="7382023411914185264">Hasta 60, para pantallas de 90 Hz o más</translation>
++<translation id="8942314359909792496">30, solo con el ahorro de batería del teléfono activo</translation>
++<translation id="704768974834526420">Sin límite, a la velocidad de tu pantalla</translation>
++<translation id="2410245066665990515">Límite de cuadros por segundo</translation>
++<translation id="6228217420980547121">Rendimiento y batería</translation>
+ <translation id="7846428465596975153">Puede abrir sitios en redes que los bloquean por su nombre. No esconde qué sitios visitas. Si un sitio deja de cargar, apágalo.</translation>
+ <translation id="5472087226189191588">Partir el inicio de las conexiones seguras</translation>
+ <translation id="6166275708865024213">Solo a través de servidores. Muchas llamadas no conectan</translation>
+--- a/components/viz/host/host_frame_sink_manager.cc
++++ b/components/viz/host/host_frame_sink_manager.cc
+@@ -67,6 +67,11 @@
+     RegisterAfterConnectionLoss();
+     connection_was_lost_ = false;
+   }
++
++  // Kiwi NXT: see kiwi_throttle_interval_.
++  if (kiwi_throttle_interval_) {
++    frame_sink_manager_->StartThrottlingAllFrameSinks(*kiwi_throttle_interval_);
++  }
+ }
+ 
+ void HostFrameSinkManager::SetConnectionLostCallback(
+@@ -446,11 +451,17 @@
+ 
+ void HostFrameSinkManager::StartThrottlingAllFrameSinks(
+     base::TimeDelta interval) {
+-  frame_sink_manager_->StartThrottlingAllFrameSinks(interval);
++  kiwi_throttle_interval_ = interval;
++  if (frame_sink_manager_) {
++    frame_sink_manager_->StartThrottlingAllFrameSinks(interval);
++  }
+ }
+ 
+ void HostFrameSinkManager::StopThrottlingAllFrameSinks() {
+-  frame_sink_manager_->StopThrottlingAllFrameSinks();
++  kiwi_throttle_interval_.reset();
++  if (frame_sink_manager_) {
++    frame_sink_manager_->StopThrottlingAllFrameSinks();
++  }
+ }
+ 
+ void HostFrameSinkManager::AddHitTestRegionObserver(
+--- a/components/viz/host/host_frame_sink_manager.h
++++ b/components/viz/host/host_frame_sink_manager.h
+@@ -490,6 +490,11 @@
+ 
+   DisplayHitTestQueryMap display_hit_test_query_;
+ 
++  // Kiwi NXT: what StartThrottlingAllFrameSinks() asked for, if anything. The
++  // GPU process has to be told again every time that it starts, and Android
++  // closes it often to save memory.
++  std::optional<base::TimeDelta> kiwi_throttle_interval_;
++
+   // TODO(jonross): Separate out all hit testing work into its own separate
+   // class.
+   base::ObserverList<HitTestRegionObserver> observers_;
