@@ -1564,3 +1564,64 @@ Parche `reproductor-con-gestos`. Es el reproductor de Bare Browser 2.3.0 (BSD de
 5. Apaga el ajuste y repite: debe verse el reproductor de siempre.
 
 **Lo que se aprendió:** las pruebas de gestos deben empezar también encima de los botones. Ahí es donde cae el dedo.
+
+### 10.68 Etapas 6 y 7 completas, y las funciones que faltaban por elegir (26 dic 2026)
+
+Osmin pidió terminar todas las etapas y agregar lo que quedaba en la lista. Son 7 parches. **Todo lo que cambia la vista o agrega algo viene apagado.** De fábrica solo cambian dos cosas: el modo ligero y las páginas internas que ya no van.
+
+| Parche | Dónde se ve | De fábrica |
+|---|---|---|
+| `velocidad-ligero-o-completo` | Ajustes > **Rendimiento y batería** > "Uso del teléfono" | Ligero |
+| `velocidad-apk-sin-paginas-de-sobra` | No se ve. El navegador abre con menos trabajo | Siempre |
+| `salir-borra-los-datos` | Ajustes > Privacidad y seguridad > **Borrar datos al salir** | Todo apagado |
+| `sin-rastreo-al-compartir` | Ajustes > Privacidad y seguridad > Protección contra el rastreo > **Limpiar los enlaces que copias o compartes** | Apagado |
+| `ui-menu-desde-abajo` | Ajustes > Apariencia > **Menú desde abajo** | Apagado |
+| `ui-deslizar-barra-de-abajo` | Ajustes > Apariencia > Botones de la barra inferior > **Deslizar la barra para cambiar de pestaña** | Apagado |
+| `ui-todo-limpio-de-un-toque` | Ajustes > Apariencia > **Estilo de la interfaz** | Clásico |
+
+**Ligero o Completo**
+
+| | Ligero | Completo |
+|---|---|---|
+| Páginas por pestaña listas para volver al instante | 2 | 6, lo que trae Chromium |
+| Límite de cuadros, si no elegiste uno | 30 con el ahorro de batería del teléfono encendido | Sin límite |
+| Proceso listo para la siguiente página | No | Sí, hasta 60 segundos, y nunca en teléfonos con 1 GB de RAM o menos |
+| Aislamiento de sitios y demás protección | Igual | Igual |
+
+**Borrar datos al salir.** Se elige qué borrar: historial, cookies y datos de sitios, caché, formularios y permisos de los sitios. Se borra al tocar **Salir** en el menú y al cerrar el navegador desde las aplicaciones recientes. Android puede cerrar el navegador sin avisar, así que se borra también al volver a abrirlo, antes de cargar cualquier página. Si el borrado se atora, a los 10 segundos el navegador abre de todos modos. Contraseñas, marcadores y descargas no se tocan.
+
+**Limpiar enlaces.** Quita de la dirección los códigos que solo dicen quién la compartió, como `utm_source`, `fbclid`, `igsh` o el `si` de YouTube, y deja lo demás igual (el minuto `t=30` se queda). Funciona al compartir, al copiar un enlace, desde la barra de direcciones y desde la página de inicio. La mayoría de los nombres sale de la lista "Privacy" de uBlock Origin (GPL-3.0).
+
+**Menú desde abajo.** Es el mismo menú, con las mismas opciones. Abre al 60 % de la pantalla, crece al deslizarlo hacia arriba y se cierra hacia abajo o tocando la página. En teléfonos de poca memoria sale sin animación. Adaptado de Bare Browser (BSD de 3 cláusulas, con su aviso dentro del archivo).
+
+**Estilo de la interfaz.** Las opciones de la interfaz limpia habían quedado en 3 lugares. Con **Limpio** se encienden juntas: la interfaz limpia, el menú desde abajo, el nombre del sitio al leer, deslizar la barra y el panel lateral de pestañas. **Clásico** las apaga. Cada una conserva su interruptor, y si las mezclas dice "A tu gusto". Hace las veces de la barra de Arc, que quedó fuera: son unas 6000 líneas y habría que rehacerlas con cada Chromium.
+
+**Páginas internas que ya no van.** Chromium 159 carga en Android, cada vez que abre, una extensión interna llamada "Gemini in Chrome", aunque nadie la use. Ya no se carga, ni otras 3 de inteligencia artificial de Google. También salen del APK 10 páginas que en un teléfono no se abren, como la página de inicio de computadora. Medido en el APK publicado, eso ocupa unos 2.1 MB de 324 MB (menos del 1 %): **la ventaja está al abrir, no en el tamaño.** Se quedan `chrome://extensions`, `chrome://flags` y las herramientas para desarrolladores, que ocupan 4.6 MB y las usa el DevKit.
+
+**Lo que no hizo falta programar**
+
+- **Bloquear Incógnito con huella:** Chromium 159 ya lo trae, en Ajustes > Privacidad y seguridad. Necesita Android 11 y bloqueo de pantalla.
+- **Medir la memoria en el teléfono (6.1):** la guía ya existía, `tutoriales/MEDIR-MEMORIA.md`. Se le agregó cómo comparar Ligero con Completo y cuánto tarda en abrir.
+
+**Siguen para más adelante**, como lo decidió Osmin en la paridad: el botón "mano" y aceptar solo los avisos de cookies. Lo primero ya casi no hace falta con la barra y el menú abajo. Lo segundo lo cubren las listas "Cookie notices" de uBlock Origin, que vienen apagadas.
+
+**Cómo se probó**
+
+- En un Android 15 simulado: 36 pruebas, todas pasan. 15 del menú, 4 de la barra, 7 del borrado y 10 de las pantallas de ajustes, incluidas una tableta y un teléfono acostado.
+- La limpieza de enlaces, con 24 direcciones reales.
+- El C++ y el Java compilan con las órdenes exactas de la compilación. El Java pasa las revisiones estrictas de Google sin errores y los recursos de la app completa enlazan.
+- `scripts/06-probar-version.sh`: los 94 parches de la base y los 70 de Kiwi NXT entran en Chromium 159.0.8154.112.
+- Ensayo de continuar la corrida `51912095574` con todo lo nuevo (10.65 a 10.68): el código queda idéntico al de aplicar todo de cero.
+- `pruebas/correr.sh`: 552 pruebas, todas pasan. `shellcheck` sin avisos y los enlaces sin fallas.
+
+**Sin probar:** la compilación completa y todo en un teléfono. El ahorro de memoria y de tiempo al abrir **no está medido**: hay que compararlo en el mismo teléfono.
+
+**Qué revisar en el teléfono**
+
+1. Ajustes > Apariencia > **Estilo de la interfaz** > Limpio. Abre el menú, súbelo, bájalo y desliza la barra de abajo. Regresa a Clásico: debe quedar como antes.
+2. Enciende solo **Historial** en Borrar datos al salir, visita 2 páginas y toca **Salir** en el menú. Al volver, el historial debe estar vacío y tu sesión en los sitios igual.
+3. Repite cerrando desde las aplicaciones recientes.
+4. Enciende **Limpiar los enlaces**, comparte un video de YouTube desde el menú y revisa que la dirección no lleve `si=`.
+5. Cambia **Uso del teléfono** a Completo, reinicia, y compara con la guía de memoria.
+
+**Lo que se aprendió:** antes de prometer un APK más chico hay que medir qué ocupa cada parte. Lo que parecía ahorro de espacio resultó ser ahorro de trabajo al abrir.

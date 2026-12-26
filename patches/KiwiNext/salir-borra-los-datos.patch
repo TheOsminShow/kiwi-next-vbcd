@@ -1,0 +1,605 @@
+description: Kiwi NXT - pantalla "Borrar datos al salir" en Ajustes > Privacidad y seguridad, con todo apagado de fabrica. Se elige que borrar: historial, cookies y datos de sitios, archivos en cache, datos de formularios y permisos de los sitios. Se borra al tocar Salir en el menu y al cerrar el navegador desde las aplicaciones recientes. Android puede cerrar el navegador sin avisar, asi que ademas se borra siempre al volver a abrirlo, antes de cargar cualquier pagina. Las contrasenas, los marcadores y las descargas no se tocan. El aviso de reiniciar dice cuando se van a perder datos. Diseno propio: la idea es de Helium y de Bare Browser, y no se copio su codigo
+author: Kiwi NXT
+
+---
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -718,6 +718,7 @@
+   "java/res/xml/google_services_preferences.xml",
+   "java/res/xml/homepage_preferences.xml",
+   "java/res/xml/kiwi_bar_buttons_preferences.xml",
++  "java/res/xml/kiwi_clear_on_exit_preferences.xml",
+   "java/res/xml/kiwi_media_preferences.xml",
+   "java/res/xml/kiwi_performance_preferences.xml",
+   "java/res/xml/kiwi_tab_view_preferences.xml",
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -335,6 +335,7 @@
+   "java/src/org/chromium/chrome/browser/browsing_data/ClearBrowsingDataFetcher.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/ClearBrowsingDataFragment.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/ConfirmImportantSitesDialogFragment.java",
++  "java/src/org/chromium/chrome/browser/browsing_data/KiwiClearOnExit.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/OtherFormsOfHistoryDialogFragment.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/UrlFilter.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/UrlFilterBridge.java",
+@@ -1018,6 +1019,7 @@
+   "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/DoNotTrackSettings.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/IncognitoLockSettings.java",
++  "java/src/org/chromium/chrome/browser/privacy/settings/KiwiClearOnExitSettings.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/KiwiSplitClientHello.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/KiwiTrackingProtectionSettings.java",
+   "java/src/org/chromium/chrome/browser/privacy/settings/PasswordEchoSettingHandler.java",
+--- /dev/null
++++ b/chrome/android/java/res/xml/kiwi_clear_on_exit_preferences.xml
+@@ -0,0 +1,34 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright 2026 The Chromium Authors
++Use of this source code is governed by a BSD-style license that can be
++found in the LICENSE file.
++-->
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clear_history"
++        android:title="@string/clear_history_title"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clear_site_data"
++        android:title="@string/clear_cookies_and_site_data_title"
++        android:summary="@string/clear_cookies_and_site_data_summary_basic"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clear_cache"
++        android:title="@string/clear_cache_title"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clear_form_data"
++        android:title="@string/clear_form_data_title"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_clear_site_settings"
++        android:title="@string/prefs_site_settings"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.TextMessagePreference
++        android:key="kiwi_clear_on_exit_info"
++        android:summary="@string/kiwi_clear_on_exit_info" />
++
++</PreferenceScreen>
+--- a/chrome/android/java/res/xml/privacy_preferences.xml
++++ b/chrome/android/java/res/xml/privacy_preferences.xml
+@@ -58,6 +58,12 @@
+         android:summary="@string/close_tabs_on_exit_summary"
+         android:defaultValue="false" />
+ 
++    <!-- Kiwi NXT -->
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="kiwi_clear_on_exit"
++        android:title="@string/kiwi_clear_on_exit_title"
++        android:fragment="org.chromium.chrome.browser.privacy.settings.KiwiClearOnExitSettings" />
++
+     <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
+         android:key="always_incognito"
+         android:title="@string/always_incognito_title"
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+@@ -125,6 +125,7 @@
+ import org.chromium.chrome.browser.bookmarks.BookmarkUtils;
+ import org.chromium.chrome.browser.bottombar.BottomBarEnabledChangeObserver;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsStateProvider;
++import org.chromium.chrome.browser.browsing_data.KiwiClearOnExit;
+ import org.chromium.chrome.browser.browserservices.intents.WebappConstants;
+ import org.chromium.chrome.browser.compositor.CompositorViewHolder;
+ import org.chromium.chrome.browser.compositor.layouts.LayoutManagerChrome;
+@@ -458,7 +459,6 @@
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.function.Supplier;
+ 
+-import org.chromium.chrome.browser.lifetime.ApplicationLifetime;
+ 
+ /**
+  * This is the main activity for ChromeMobile when not running in document mode. All the tabs are
+@@ -4988,7 +4988,7 @@
+         } else if (id == R.id.kiwi_dark_theme_menu_id || id == R.id.kiwi_dark_theme_check_id) {
+             KiwiNightMode.toggle(this);
+         } else if (id == R.id.exit_id) {
+-            ApplicationLifetime.terminateAndroid();
++            KiwiClearOnExit.exit(this);
+         } else if (id == R.id.close_all_tabs_menu_id) {
+             boolean allowUndo = TabClosureParamsUtils.shouldAllowUndo(triggeringMotion);
+ 
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/browsing_data/KiwiClearOnExit.java
+@@ -0,0 +1,143 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.browsing_data;
++
++import android.app.Activity;
++
++import org.chromium.base.ActivityState;
++import org.chromium.base.ApplicationStatus;
++import org.chromium.base.ThreadUtils;
++import org.chromium.base.task.PostTask;
++import org.chromium.base.task.TaskTraits;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.app.ChromeActivity;
++import org.chromium.chrome.browser.lifetime.ApplicationLifetime;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.profiles.ProfileManager;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Kiwi NXT: deletes the data that the user chose to delete on exit.
++ *
++ * <p>Android can close the browser at any time and without a warning, so the last moment to delete
++ * something is never certain. That is why the browser always deletes it when it starts, before any
++ * page loads. It also tries on the way out, so that the data does not wait on the phone until then.
++ */
++@NullMarked
++public class KiwiClearOnExit {
++    /** What the user can choose to delete, in the order of the settings. */
++    public static final int[] TYPES = {
++        BrowsingDataType.HISTORY,
++        BrowsingDataType.SITE_DATA,
++        BrowsingDataType.CACHE,
++        BrowsingDataType.FORM_DATA,
++        BrowsingDataType.SITE_SETTINGS,
++    };
++
++    // Better a page with some old data than a browser that never opens.
++    private static final long GIVE_UP_MS = 10_000;
++
++    private static boolean sBrowserStarted;
++    // What to do when the deletion that is running ends. Null if there is none.
++    private static @Nullable List<Runnable> sWaiting;
++
++    private KiwiClearOnExit() {}
++
++    /** Whether {@code type}, a value of {@link BrowsingDataType}, is one of the chosen ones. */
++    public static boolean isChosen(@BrowsingDataType int type) {
++        return (KiwiPreferences.getClearOnExit() & (1 << type)) != 0;
++    }
++
++    /** Chooses whether to delete {@code type}, a value of {@link BrowsingDataType}. */
++    public static void setChosen(@BrowsingDataType int type, boolean chosen) {
++        int types = KiwiPreferences.getClearOnExit();
++        KiwiPreferences.setClearOnExit(chosen ? types | (1 << type) : types & ~(1 << type));
++    }
++
++    /**
++     * Must be called each time that a window is about to load its pages. The first one since the
++     * browser was opened waits until the data of the last session is deleted.
++     *
++     * @param loadPages Runs at once if there is nothing to delete.
++     */
++    public static void beforePagesLoad(Runnable loadPages) {
++        ThreadUtils.assertOnUiThread();
++        if (sWaiting != null) {
++            sWaiting.add(loadPages);
++            return;
++        }
++        if (sBrowserStarted) {
++            loadPages.run();
++            return;
++        }
++        sBrowserStarted = true;
++        ApplicationStatus.registerStateListenerForAllActivities(
++                KiwiClearOnExit::onActivityStateChange);
++        delete(loadPages);
++    }
++
++    /** Closes the browser from its own menu, after deleting the data. */
++    public static void exit(Activity activity) {
++        // It can take a while, and the user already said goodbye.
++        if (KiwiPreferences.getClearOnExit() != 0) activity.moveTaskToBack(/* nonRoot= */ true);
++        delete(ApplicationLifetime::terminateAndroid);
++    }
++
++    private static void onActivityStateChange(Activity activity, @ActivityState int state) {
++        // Only when the user closes the last window, for example from the list of recent apps. An
++        // activity that Android destroys to save memory is not finishing, and will come back.
++        if (state == ActivityState.DESTROYED
++                && activity.isFinishing()
++                && activity instanceof ChromeActivity
++                && ApplicationStatus.getRunningActivities().isEmpty()) {
++            delete(() -> {});
++        }
++    }
++
++    private static void delete(Runnable whenDone) {
++        if (sWaiting != null) {
++            sWaiting.add(whenDone);
++            return;
++        }
++        int[] types = getChosenTypes();
++        if (types.length == 0 || !ProfileManager.isInitialized()) {
++            whenDone.run();
++            return;
++        }
++
++        List<Runnable> waiting = new ArrayList<>();
++        waiting.add(whenDone);
++        sWaiting = waiting;
++        BrowsingDataBridge.getForProfile(ProfileManager.getLastUsedRegularProfile())
++                .clearBrowsingData(() -> finish(waiting), types, TimePeriod.ALL_TIME);
++        PostTask.postDelayedTask(TaskTraits.UI_DEFAULT, () -> finish(waiting), GIVE_UP_MS);
++    }
++
++    private static void finish(List<Runnable> waiting) {
++        if (sWaiting != waiting) return;
++        sWaiting = null;
++        for (Runnable runnable : waiting) runnable.run();
++    }
++
++    private static int[] getChosenTypes() {
++        int count = 0;
++        for (int type : TYPES) {
++            if (isChosen(type)) count++;
++        }
++        int[] chosen = new int[count];
++        for (int type : TYPES) {
++            if (isChosen(type)) chosen[--count] = type;
++        }
++        return chosen;
++    }
++
++    static void resetForTesting() {
++        sBrowserStarted = false;
++        sWaiting = null;
++    }
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/init/ChromeBrowserInitializer.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/init/ChromeBrowserInitializer.java
+@@ -17,6 +17,7 @@
+ import org.chromium.base.task.TaskTraits;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.browsing_data.KiwiClearOnExit;
+ import org.chromium.chrome.browser.flags.ChromeSwitches;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+ import org.chromium.components.background_task_scheduler.BackgroundTaskSchedulerFactory;
+@@ -242,7 +243,12 @@
+ 
+                         @Override
+                         public void onSuccess(@Nullable StartupMetrics metrics) {
+-                            tasks.start(false);
++                            if (delegate.startMinimalBrowser()) {
++                                tasks.start(false);
++                                return;
++                            }
++                            // Kiwi NXT: what the user chose to delete on exit goes first.
++                            KiwiClearOnExit.beforePagesLoad(() -> tasks.start(false));
+                         }
+                     });
+         } else {
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/KiwiClearOnExitSettings.java
+@@ -0,0 +1,113 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.privacy.settings;
++
++import android.content.Context;
++import android.os.Bundle;
++import android.text.TextUtils;
++
++import org.chromium.base.supplier.MonotonicObservableSupplier;
++import org.chromium.base.supplier.ObservableSuppliers;
++import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.browsing_data.BrowsingDataType;
++import org.chromium.chrome.browser.browsing_data.KiwiClearOnExit;
++import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
++import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
++import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
++import org.chromium.components.browser_ui.settings.SettingsUtils;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** Kiwi NXT: what the browser deletes on exit. */
++@NullMarked
++public class KiwiClearOnExitSettings extends ChromeBaseSettingsFragment {
++    private final SettableMonotonicObservableSupplier<String> mPageTitle =
++            ObservableSuppliers.createMonotonic();
++
++    @Override
++    public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++        SettingsUtils.addPreferencesFromResource(this, R.xml.kiwi_clear_on_exit_preferences);
++        mPageTitle.set(getString(R.string.kiwi_clear_on_exit_title));
++
++        for (int type : KiwiClearOnExit.TYPES) {
++            ChromeSwitchPreference preference =
++                    (ChromeSwitchPreference) findPreference(getKey(type));
++            preference.setChecked(KiwiClearOnExit.isChosen(type));
++            preference.setOnPreferenceChangeListener(
++                    (changed, newValue) -> {
++                        KiwiClearOnExit.setChosen(type, (boolean) newValue);
++                        return true;
++                    });
++        }
++    }
++
++    private static String getKey(@BrowsingDataType int type) {
++        switch (type) {
++            case BrowsingDataType.HISTORY:
++                return "kiwi_clear_history";
++            case BrowsingDataType.SITE_DATA:
++                return "kiwi_clear_site_data";
++            case BrowsingDataType.CACHE:
++                return "kiwi_clear_cache";
++            case BrowsingDataType.FORM_DATA:
++                return "kiwi_clear_form_data";
++            case BrowsingDataType.SITE_SETTINGS:
++                return "kiwi_clear_site_settings";
++            default:
++                throw new IllegalArgumentException(String.valueOf(type));
++        }
++    }
++
++    private static int getTitleRes(@BrowsingDataType int type) {
++        switch (type) {
++            case BrowsingDataType.HISTORY:
++                return R.string.clear_history_title;
++            case BrowsingDataType.SITE_DATA:
++                return R.string.clear_cookies_and_site_data_title;
++            case BrowsingDataType.CACHE:
++                return R.string.clear_cache_title;
++            case BrowsingDataType.FORM_DATA:
++                return R.string.clear_form_data_title;
++            case BrowsingDataType.SITE_SETTINGS:
++                return R.string.prefs_site_settings;
++            default:
++                throw new IllegalArgumentException(String.valueOf(type));
++        }
++    }
++
++    /** What the browser deletes on exit, in a few words. */
++    static String getSummary(Context context) {
++        List<String> chosen = new ArrayList<>();
++        for (int type : KiwiClearOnExit.TYPES) {
++            if (KiwiClearOnExit.isChosen(type)) chosen.add(context.getString(getTitleRes(type)));
++        }
++        return chosen.isEmpty()
++                ? context.getString(R.string.text_off)
++                : TextUtils.join(", ", chosen);
++    }
++
++    @Override
++    public MonotonicObservableSupplier<String> getPageTitle() {
++        return mPageTitle;
++    }
++
++    @Override
++    public @AnimationType int getAnimationType() {
++        return AnimationType.PROPERTY;
++    }
++
++    @Override
++    public @Nullable String getMainMenuKey() {
++        return "privacy";
++    }
++
++    public static final ChromeBaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new ChromeBaseSearchIndexProvider(
++                    KiwiClearOnExitSettings.class.getName(), R.xml.kiwi_clear_on_exit_preferences);
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettings.java
+@@ -106,6 +106,7 @@
+     @VisibleForTesting static final String PREF_UNIVERSAL_OPT_OUT = "universal_opt_out";
+     @VisibleForTesting static final String PREF_THIRD_PARTY_COOKIES = "third_party_cookies";
+     private static final String PREF_CLOSE_TABS_ON_EXIT = "close_tabs_on_exit";
++    private static final String PREF_KIWI_CLEAR_ON_EXIT = "kiwi_clear_on_exit";
+     private static final String PREF_ADVANCED_PROTECTION_INFO = "advanced_protection_info";
+     private static final int SECURE_CONNECTIONS_MESSAGE_ID =
+             R.string.settings_privacy_and_security_advanced_protection_secure_connections_bullet;
+@@ -429,6 +430,9 @@
+                 (ChromeSwitchPreference) findPreference(PREF_CLOSE_TABS_ON_EXIT);
+         closeTabsOnExitPref.setOnPreferenceChangeListener(this);
+ 
++        findPreference(PREF_KIWI_CLEAR_ON_EXIT)
++                .setSummary(KiwiClearOnExitSettings.getSummary(getContext()));
++
+         Preference secureDnsPref = findPreference(PREF_SECURE_DNS);
+         if (secureDnsPref != null && secureDnsPref.isVisible()) {
+             secureDnsPref.setSummary(SecureDnsSettings.getSummary(getContext()));
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsFragmentRegistry.java
+@@ -64,6 +64,7 @@
+ import org.chromium.chrome.browser.prefetch.settings.StandardPreloadingSettingsFragment;
+ import org.chromium.chrome.browser.privacy.secure_dns.SecureDnsSettings;
+ import org.chromium.chrome.browser.privacy.settings.DoNotTrackSettings;
++import org.chromium.chrome.browser.privacy.settings.KiwiClearOnExitSettings;
+ import org.chromium.chrome.browser.privacy.settings.KiwiTrackingProtectionSettings;
+ import org.chromium.chrome.browser.privacy.settings.PrivacySettings;
+ import org.chromium.chrome.browser.privacy.settings.UniversalOptOutSettings;
+@@ -312,6 +313,7 @@
+                                     : settingsUrlForPath(THIRD_PARTY_COOKIES_CATEGORY_PATH);
+                         });
+         registerMapping("/doNotTrack", DoNotTrackSettings.class);
++        registerMapping("/kiwiClearOnExit", KiwiClearOnExitSettings.class);
+         registerMapping("/kiwiTrackingProtection", KiwiTrackingProtectionSettings.class);
+         registerMapping("/preloadPages", PreloadPagesSettingsFragment.class);
+         registerMapping("/preloadPages/standard", StandardPreloadingSettingsFragment.class);
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/search/SearchIndexProviderRegistry.java
+@@ -40,6 +40,7 @@
+ import org.chromium.chrome.browser.prefetch.settings.PreloadPagesSettingsFragment;
+ import org.chromium.chrome.browser.privacy.secure_dns.SecureDnsSettings;
+ import org.chromium.chrome.browser.privacy.settings.DoNotTrackSettings;
++import org.chromium.chrome.browser.privacy.settings.KiwiClearOnExitSettings;
+ import org.chromium.chrome.browser.privacy.settings.KiwiTrackingProtectionSettings;
+ import org.chromium.chrome.browser.privacy.settings.PrivacySettings;
+ import org.chromium.chrome.browser.privacy.settings.UniversalOptOutSettings;
+@@ -98,6 +99,7 @@
+                     ContextualSearchSettingsFragment.SEARCH_INDEX_DATA_PROVIDER,
+                     GlicSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     DoNotTrackSettings.SEARCH_INDEX_DATA_PROVIDER,
++                    KiwiClearOnExitSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     KiwiTrackingProtectionSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     UniversalOptOutSettings.SEARCH_INDEX_DATA_PROVIDER,
+                     HomepageSettings.SEARCH_INDEX_DATA_PROVIDER,
+--- a/chrome/browser/lifetime/android/java/src/org/chromium/chrome/browser/lifetime/KiwiRestartPrompt.java
++++ b/chrome/browser/lifetime/android/java/src/org/chromium/chrome/browser/lifetime/KiwiRestartPrompt.java
+@@ -5,6 +5,7 @@
+ package org.chromium.chrome.browser.lifetime;
+ 
+ import android.app.Activity;
++import android.content.SharedPreferences;
+ 
+ import androidx.appcompat.app.AlertDialog;
+ import androidx.fragment.app.Fragment;
+@@ -24,6 +25,8 @@
+ public class KiwiRestartPrompt {
+     // The switch of Settings > Privacy and security. ChromeTabbedActivity reads it too.
+     private static final String CLOSE_TABS_ON_EXIT = "close_tabs_on_exit";
++    // ChromePreferenceKeys.KIWI_CLEAR_ON_EXIT.
++    private static final String CLEAR_ON_EXIT = "Chrome.Kiwi.ClearOnExit";
+ 
+     private KiwiRestartPrompt() {}
+ 
+@@ -52,14 +55,9 @@
+                         : ApplicationStatus.getLastTrackedFocusedActivity();
+         if (activity == null || !isAlive(activity)) return;
+ 
+-        boolean closesTabs =
+-                ContextUtils.getAppSharedPreferences().getBoolean(CLOSE_TABS_ON_EXIT, false);
+         new AlertDialog.Builder(activity, R.style.ThemeOverlay_BrowserUI_AlertDialog)
+                 .setTitle(R.string.kiwi_restart_title)
+-                .setMessage(
+-                        closesTabs
+-                                ? R.string.kiwi_restart_message_closes_tabs
+-                                : R.string.kiwi_restart_message)
++                .setMessage(getMessageRes())
+                 .setPositiveButton(
+                         R.string.kiwi_restart_ok,
+                         (dialog, which) -> ApplicationLifetime.terminate(/* restart= */ true))
+@@ -68,6 +66,20 @@
+                 .show();
+     }
+ 
++    /** Restarting is also an exit, so the question says what will be lost. */
++    private static int getMessageRes() {
++        SharedPreferences preferences = ContextUtils.getAppSharedPreferences();
++        boolean closesTabs = preferences.getBoolean(CLOSE_TABS_ON_EXIT, false);
++        if (preferences.getInt(CLEAR_ON_EXIT, 0) != 0) {
++            return closesTabs
++                    ? R.string.kiwi_restart_message_closes_tabs_and_clears
++                    : R.string.kiwi_restart_message_clears;
++        }
++        return closesTabs
++                ? R.string.kiwi_restart_message_closes_tabs
++                : R.string.kiwi_restart_message;
++    }
++
+     private static boolean isAlive(@Nullable Activity activity) {
+         return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+     }
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -535,6 +535,7 @@
+     public static final String KIWI_BAR_BUTTON_EXTRA = "Chrome.Kiwi.BarButtonExtra";
+     public static final String KIWI_BAR_BUTTON_HOME = "Chrome.Kiwi.BarButtonHome";
+     public static final String KIWI_BAR_BUTTON_NEW_TAB = "Chrome.Kiwi.BarButtonNewTab";
++    public static final String KIWI_CLEAR_ON_EXIT = "Chrome.Kiwi.ClearOnExit";
+     public static final String KIWI_DOWNLOAD_APP = "Chrome.Kiwi.DownloadApp";
+     public static final String KIWI_DOWNLOAD_APP_COOKIES = "Chrome.Kiwi.DownloadAppCookies";
+     public static final String KIWI_DOWNLOAD_APP_ON = "Chrome.Kiwi.DownloadAppOn";
+@@ -1333,6 +1334,7 @@
+                 KIWI_BAR_BUTTON_EXTRA,
+                 KIWI_BAR_BUTTON_HOME,
+                 KIWI_BAR_BUTTON_NEW_TAB,
++                KIWI_CLEAR_ON_EXIT,
+                 KIWI_DOWNLOAD_APP,
+                 KIWI_DOWNLOAD_APP_COOKIES,
+                 KIWI_DOWNLOAD_APP_ON,
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
+@@ -137,6 +137,21 @@
+                 .writeInt(ChromePreferenceKeys.KIWI_FRAME_LIMIT, limit);
+     }
+ 
++    /**
++     * The data to delete on exit: one bit for each {@code BrowsingDataType}, in the place of its
++     * value. 0 means nothing.
++     */
++    public static int getClearOnExit() {
++        return ChromeSharedPreferences.getInstance()
++                .readInt(ChromePreferenceKeys.KIWI_CLEAR_ON_EXIT, 0);
++    }
++
++    /** Stores the data to delete on exit. */
++    public static void setClearOnExit(int types) {
++        ChromeSharedPreferences.getInstance()
++                .writeInt(ChromePreferenceKeys.KIWI_CLEAR_ON_EXIT, types);
++    }
++
+     /** The side of the panel with the tabs, or that it is off. */
+     public static @TabPanel int getTabPanel() {
+         int side =
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -1158,6 +1158,12 @@
+       <message name="IDS_KIWI_RESTART_MESSAGE_CLOSES_TABS" desc="Text of the dialog shown after changing a setting that applies when the browser restarts, if the setting to close all tabs on exit is on.">
+         Do you want to restart the browser now to apply it? All tabs will be closed, because you chose to close them on exit
+       </message>
++      <message name="IDS_KIWI_RESTART_MESSAGE_CLEARS" desc="Text of the dialog shown after changing a setting that applies when the browser restarts, if the user chose data to delete on exit.">
++        Do you want to restart the browser now to apply it? Incognito tabs will be closed, and the data you chose to delete on exit will be deleted
++      </message>
++      <message name="IDS_KIWI_RESTART_MESSAGE_CLOSES_TABS_AND_CLEARS" desc="Text of the dialog shown after changing a setting that applies when the browser restarts, if the user chose to close all tabs and to delete data on exit.">
++        Do you want to restart the browser now to apply it? All tabs will be closed and the data you chose will be deleted, because you chose to do it on exit
++      </message>
+       <message name="IDS_KIWI_RESTART_OK" desc="Button that restarts the browser now.">
+         Ok
+       </message>
+@@ -3124,6 +3130,12 @@
+       <message name="IDS_CLOSE_TABS_ON_EXIT_SUMMARY" desc="Summary text for 'Close tabs on exit' settings-privacy option.">
+         Don't persist tabs between browsing sessions. Caution: parameters in urls allow linking between different sessions.
+       </message>
++      <message name="IDS_KIWI_CLEAR_ON_EXIT_TITLE" desc="Title of the settings screen where the user chooses the data that the browser deletes on exit. [CHAR_LIMIT=32]">
++        Delete data on exit
++      </message>
++      <message name="IDS_KIWI_CLEAR_ON_EXIT_INFO" desc="Explains when the browser deletes the data that the user chose to delete on exit.">
++        What you turn on here is deleted when you tap Exit in the menu, or when you close the browser from the list of recent apps. If Android closes the browser on its own, for example to free up memory, it is deleted when you open it again, before any page loads. Saved passwords, bookmarks and downloads always stay.
++      </message>
+       <message name="IDS_TAB_LOADING_DEFAULT_TITLE" desc="The title of a tab when we are still waiting for either the URL or the real title. This generally shows when the page is first loading.">
+         Loading…
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>
++<translation id="1700052872056357670">Borrar datos al salir</translation>
++<translation id="1056930137787699707">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán todas las pestañas y se borrarán los datos que elegiste, porque pediste hacerlo al salir</translation>
++<translation id="5692859144745385416">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán las pestañas de incógnito y se borrarán los datos que elegiste borrar al salir</translation>
+ <translation id="1159282308931985037">Suelta para cerrar</translation>
+ <translation id="3041902170662864083">Volumen: <ph name="PERCENT"/></translation>
+ <translation id="3475377343201618332">Brillo: <ph name="PERCENT"/></translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="1102548332755783990">Lo que enciendas aquí se borra cuando tocas Salir en el menú o cuando cierras el navegador desde la lista de aplicaciones recientes. Si Android cierra el navegador por su cuenta, por ejemplo para liberar memoria, se borra cuando lo vuelves a abrir, antes de cargar cualquier página. Las contraseñas guardadas, los marcadores y las descargas siempre se quedan.</translation>
++<translation id="1700052872056357670">Borrar datos al salir</translation>
++<translation id="1056930137787699707">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán todas las pestañas y se borrarán los datos que elegiste, porque pediste hacerlo al salir</translation>
++<translation id="5692859144745385416">¿Quieres reiniciar el navegador ahora para aplicarla? Se cerrarán las pestañas de incógnito y se borrarán los datos que elegiste borrar al salir</translation>
+ <translation id="1159282308931985037">Suelta para cerrar</translation>
+ <translation id="3041902170662864083">Volumen: <ph name="PERCENT"/></translation>
+ <translation id="3475377343201618332">Brillo: <ph name="PERCENT"/></translation>

@@ -69,6 +69,9 @@ De las 18 funciones que quedaban por portar: **10 se añaden** (🔧 2027), **3 
 | Nombre del sitio al leer | ✅ por probar en teléfonos | Kiwi no lo tenía. Una pastilla abajo cuando las barras se esconden (`kiwi-pildora-al-leer`). Apagado por defecto |
 | Tema negro puro | ✅ por probar en teléfonos | Ajustes > Apariencia > Tema (`kiwi-tema-negro`). Apagado por defecto, solo con el tema oscuro |
 | Panel lateral de pestañas | ✅ por probar en teléfonos | Kiwi no lo tenía. Ajustes > Apariencia (`kiwi-tira-lateral-de-pestanas`), a la izquierda o a la derecha. Desactivado por defecto |
+| Menú desde abajo | ✅ por probar en teléfonos | Kiwi no lo tenía. Ajustes > Apariencia (`ui-menu-desde-abajo`). Apagado por defecto, solo en teléfonos |
+| Deslizar la barra de abajo para cambiar de pestaña | ✅ por probar en teléfonos | Kiwi no lo tenía. Está en Botones de la barra inferior (`ui-deslizar-barra-de-abajo`). Apagado por defecto |
+| Estilo de la interfaz: Clásico o Limpio | ✅ por probar en teléfonos | Enciende o apaga juntas las opciones de la interfaz limpia (`ui-todo-limpio-de-un-toque`). **Clásico** por defecto |
 | Deslizar en los bordes para atrás/adelante | ✅ por probar en el Note 9 | Chromium 158 ya trae el gesto en teléfonos con botones de navegación (con gestos, los bordes son de Android). `kiwi-bordes-atras-adelante` agrega el interruptor en Ajustes > Apariencia, encendido por defecto |
 | Deslizar hacia arriba en la barra para ver pestañas | ⛔ descartada | Descartada para 2027: basta con el botón de pestañas. Kiwi: `up_swipe` |
 | Botón "mano" para alcanzar arriba (barra abajo) | 🔧 Más adelante | Sin año fijo. Kiwi: `overscroll_button` |
@@ -90,11 +93,12 @@ De las 18 funciones que quedaban por portar: **10 se añaden** (🔧 2027), **3 
 | Función de Kiwi | Estado en NXT | Nota |
 |---|---|---|
 | Bloquear cookies de terceros | ✅ | Base (Vanadium) |
-| Borrar datos al salir | ✅ | Base (interruptor `clear-data-on-exit`) |
+| Borrar datos al salir | ✅ por probar en teléfonos | Ajustes > Privacidad y seguridad (`salir-borra-los-datos`): se elige qué borrar. También borra al volver a abrir, por si Android cerró el navegador sin avisar. Todo apagado por defecto. La base solo tenía una bandera de `chrome://flags` |
+| Limpiar los enlaces que copias o compartes | ✅ por probar en teléfonos | Kiwi no lo tenía. Protección contra el rastreo (`sin-rastreo-al-compartir`). Apagado por defecto |
 | Pedir a los sitios que no rastreen (Do Not Track) | ✅ por probar en teléfonos | Encendido de fábrica (`kiwi-privacidad-de-fabrica`); se apaga en Ajustes > Privacidad y seguridad |
 | Sin gestor de contraseñas de Google | ✅ por probar en teléfonos | Se quitó de Ajustes, de su buscador y del menú (`kiwi-privacidad-de-fabrica`): en esta base no guardaba nada. Otro gestor se elige en Configuración de Autocompletar |
 | Quitar AMP | ✅ parcial | Base (Cromite) ❓ confirmar si redirige a la página original |
-| Proteger pestañas de incógnito (sin capturas) | ✅ | Chromium 158 |
+| Proteger pestañas de incógnito (sin capturas) | ✅ | Chromium 158. Para pedir huella al volver a ellas: Ajustes > Privacidad y seguridad, desde Android 11 |
 | Aceptar avisos de cookies solo | 🔧 Más adelante | Sin año fijo; uBlock ya oculta muchos banners. Kiwi: `accept_cookie_consent` |
 | Cerrar todas las pestañas al salir | ✅ por probar en el Note 9 | La base ya lo trae (de Cromite) en Ajustes > Privacidad y seguridad. `kiwi-cerrar-pestanas-al-salir` corrige que también borrara las pestañas al cambiar de tema, y pone los textos en español |
 | Cerrar el navegador al cerrar la última pestaña | ⛔ descartada | Descartada para 2027: preferencia menor. Kiwi |

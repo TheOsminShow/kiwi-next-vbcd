@@ -1,0 +1,296 @@
+description: Kiwi NXT - ajuste "Uso del telefono" en Ajustes > Rendimiento y bateria, con dos opciones. Ligero, la de fabrica: deja en memoria hasta 2 paginas por pestana para volver atras al instante (Chromium deja 6) y, si no elegiste un limite, dibuja 30 cuadros por segundo mientras el ahorro de bateria del telefono esta encendido. Completo: deja 6 paginas, no limita los cuadros y enciende el proceso listo para la siguiente pagina, que Chromium ya trae apagado en Android. Ninguno de los dos cambia el aislamiento de sitios ni otra proteccion. Pide volver a abrir el navegador
+author: Kiwi NXT
+
+---
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -1012,6 +1012,7 @@
+   "java/src/org/chromium/chrome/browser/pdf/PdfFragmentViewTrackerImpl.java",
+   "java/src/org/chromium/chrome/browser/pdf/PdfPageIphController.java",
+   "java/src/org/chromium/chrome/browser/performance/KiwiFrameLimit.java",
++  "java/src/org/chromium/chrome/browser/performance/KiwiPerformanceMode.java",
+   "java/src/org/chromium/chrome/browser/performance/KiwiPerformanceSettingsFragment.java",
+   "java/src/org/chromium/chrome/browser/permissions/PermissionBlockedDialog.java",
+   "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
+--- a/chrome/android/java/res/xml/kiwi_performance_preferences.xml
++++ b/chrome/android/java/res/xml/kiwi_performance_preferences.xml
+@@ -7,6 +7,14 @@
+ <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
++        android:key="kiwi_performance_mode"
++        android:title="@string/kiwi_performance_mode_title"
++        android:dialogTitle="@string/kiwi_performance_mode_title"
++        android:persistent="false" />
++    <org.chromium.components.browser_ui.settings.TextMessagePreference
++        android:key="kiwi_performance_mode_info"
++        android:summary="@string/kiwi_performance_mode_info" />
++    <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
+         android:key="kiwi_frame_limit"
+         android:title="@string/kiwi_frame_limit_title"
+         android:dialogTitle="@string/kiwi_frame_limit_title"
+--- a/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java
+@@ -91,6 +91,7 @@
+ import org.chromium.chrome.browser.partnercustomizations.PartnerBrowserCustomizations;
+ import org.chromium.chrome.browser.pdf.PdfUtils;
+ import org.chromium.chrome.browser.performance.KiwiFrameLimit;
++import org.chromium.chrome.browser.performance.KiwiPerformanceMode;
+ import org.chromium.chrome.browser.photo_picker.DecoderService;
+ import org.chromium.chrome.browser.preferences.AllPreferenceKeyRegistries;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+@@ -298,6 +299,7 @@
+         KiwiNightColors.applyToCommandLine();
+         KiwiBackgroundAudio.applyToCommandLine();
+         KiwiSplitClientHello.applyToCommandLine();
++        KiwiPerformanceMode.applyToCommandLine();
+ 
+         DeviceUtils.updateDeviceSpecificUserAgentSwitch(ContextUtils.getApplicationContext());
+         // ChromeLifetimeController is pure Java and safe to initialize pre-native. It is
+--- /dev/null
++++ b/chrome/android/java/src/org/chromium/chrome/browser/performance/KiwiPerformanceMode.java
+@@ -0,0 +1,63 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.performance;
++
++import android.text.TextUtils;
++
++import org.chromium.base.BaseSwitches;
++import org.chromium.base.CommandLine;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.chrome.browser.preferences.KiwiPreferences.PerformanceMode;
++
++/**
++ * Kiwi NXT: how much of the phone the browser uses. "Light" is the default. "Full" uses more memory
++ * to do things ahead of time. Neither changes how sites are isolated or any other protection.
++ *
++ * <p>The native side reads it when it starts, so a change needs the browser to be reopened.
++ */
++@NullMarked
++public class KiwiPerformanceMode {
++    /**
++     * When the user goes back, a page that stayed in memory opens at once. Chromium keeps up to 6
++     * in each tab, for 10 minutes. The light mode keeps 2.
++     */
++    private static final String FEWER_PAGES_IN_MEMORY = "BackForwardCacheSize:cache_size/2";
++
++    /**
++     * After a page loads, leaves a process ready for the next one, for 60 seconds. It comes with
++     * Chromium, turned off, and it is never used in phones with 1 GB of memory.
++     */
++    private static final String PROCESS_READY = "AndroidWarmUpSpareRendererWithTimeout";
++
++    // What the browser started with.
++    private static @Nullable Integer sModeInUse;
++
++    private KiwiPerformanceMode() {}
++
++    /** Tells the native side about the mode. Must run before the native library starts. */
++    public static void applyToCommandLine() {
++        if (sModeInUse != null) return;
++
++        sModeInUse = KiwiPreferences.getPerformanceMode();
++        enableFeature(
++                sModeInUse == PerformanceMode.FULL ? PROCESS_READY : FEWER_PAGES_IN_MEMORY);
++    }
++
++    /** Whether the browser has to be opened again to apply the chosen mode. */
++    public static boolean isChangePending() {
++        return sModeInUse != null && sModeInUse != KiwiPreferences.getPerformanceMode();
++    }
++
++    private static void enableFeature(String feature) {
++        // Only the last switch counts, so keep what was already there.
++        CommandLine commandLine = CommandLine.getInstance();
++        String features = commandLine.getSwitchValue(BaseSwitches.ENABLE_FEATURES);
++        commandLine.appendSwitchWithValue(
++                BaseSwitches.ENABLE_FEATURES,
++                TextUtils.isEmpty(features) ? feature : features + "," + feature);
++    }
++}
+--- a/chrome/android/java/src/org/chromium/chrome/browser/performance/KiwiPerformanceSettingsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/performance/KiwiPerformanceSettingsFragment.java
+@@ -12,8 +12,10 @@
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.R;
++import org.chromium.chrome.browser.lifetime.KiwiRestartPrompt;
+ import org.chromium.chrome.browser.preferences.KiwiPreferences;
+ import org.chromium.chrome.browser.preferences.KiwiPreferences.FrameLimit;
++import org.chromium.chrome.browser.preferences.KiwiPreferences.PerformanceMode;
+ import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
+ import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
+ import org.chromium.components.browser_ui.settings.ChromeBaseListPreference;
+@@ -22,6 +24,7 @@
+ /** Kiwi NXT: the options that save battery in exchange for something else. */
+ @NullMarked
+ public class KiwiPerformanceSettingsFragment extends ChromeBaseSettingsFragment {
++    private static final String PREF_MODE = "kiwi_performance_mode";
+     private static final String PREF_FRAME_LIMIT = "kiwi_frame_limit";
+ 
+     private final SettableMonotonicObservableSupplier<String> mPageTitle =
+@@ -34,6 +37,7 @@
+ 
+         ChromeBaseListPreference frameLimit =
+                 (ChromeBaseListPreference) findPreference(PREF_FRAME_LIMIT);
++        initMode(frameLimit);
+         frameLimit.setEntries(
+                 new String[] {
+                     getString(R.string.kiwi_frame_limit_off),
+@@ -59,6 +63,36 @@
+                 });
+     }
+ 
++    private void initMode(ChromeBaseListPreference frameLimit) {
++        ChromeBaseListPreference mode = (ChromeBaseListPreference) findPreference(PREF_MODE);
++        mode.setEntries(
++                new String[] {
++                    getString(R.string.kiwi_performance_mode_light),
++                    getString(R.string.kiwi_performance_mode_full)
++                });
++        mode.setEntryValues(
++                new String[] {
++                    String.valueOf(PerformanceMode.LIGHT), String.valueOf(PerformanceMode.FULL)
++                });
++        mode.setValue(String.valueOf(KiwiPreferences.getPerformanceMode()));
++        // The list puts the chosen title here.
++        mode.setSummary("%s");
++        mode.setOnPreferenceChangeListener(
++                (preference, newValue) -> {
++                    KiwiPreferences.setPerformanceMode(Integer.parseInt((String) newValue));
++                    // The mode decides the limit, unless the user chose one.
++                    frameLimit.setValue(String.valueOf(KiwiPreferences.getFrameLimit()));
++                    KiwiFrameLimit.update();
++                    return true;
++                });
++    }
++
++    @Override
++    public void onDestroy() {
++        super.onDestroy();
++        KiwiRestartPrompt.onSettingsDestroyed(this, KiwiPerformanceMode.isChangePending());
++    }
++
+     @Override
+     public MonotonicObservableSupplier<String> getPageTitle() {
+         return mPageTitle;
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -552,6 +552,7 @@
+     public static final String KIWI_PLAYER = "Chrome.Kiwi.Player";
+     public static final String KIWI_READING_PILL = "Chrome.Kiwi.ReadingPill";
+     public static final String KIWI_NIGHT_PURE_BLACK = "Chrome.Kiwi.NightPureBlack";
++    public static final String KIWI_PERFORMANCE_MODE = "Chrome.Kiwi.PerformanceMode";
+     public static final String KIWI_SPLIT_CLIENT_HELLO = "Chrome.Kiwi.SplitClientHello";
+     public static final String KIWI_TAB_LIST = "Chrome.Kiwi.TabList";
+     public static final String KIWI_TAB_PANEL = "Chrome.Kiwi.TabPanel";
+@@ -1354,6 +1355,7 @@
+                 KIWI_PLAYER,
+                 KIWI_READING_PILL,
+                 KIWI_NIGHT_PURE_BLACK,
++                KIWI_PERFORMANCE_MODE,
+                 KIWI_SPLIT_CLIENT_HELLO,
+                 KIWI_TAB_LIST,
+                 KIWI_TAB_PANEL,
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/KiwiPreferences.java
+@@ -76,6 +76,14 @@
+         int BATTERY_SAVER = 3;
+     }
+ 
++    /** How much of the phone the browser uses. These values are stored: do not change them. */
++    @IntDef({PerformanceMode.LIGHT, PerformanceMode.FULL})
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface PerformanceMode {
++        int LIGHT = 0;
++        int FULL = 1;
++    }
++
+     private static @Nullable Integer sTabViewInUse;
+ 
+     private KiwiPreferences() {}
+@@ -121,11 +129,31 @@
+                 .writeInt(ChromePreferenceKeys.KIWI_BAR_BUTTON_EXTRA, button);
+     }
+ 
++    /** How much of the phone the browser uses. */
++    public static @PerformanceMode int getPerformanceMode() {
++        int mode =
++                ChromeSharedPreferences.getInstance()
++                        .readInt(
++                                ChromePreferenceKeys.KIWI_PERFORMANCE_MODE, PerformanceMode.LIGHT);
++        return mode == PerformanceMode.FULL ? mode : PerformanceMode.LIGHT;
++    }
++
++    /** Stores how much of the phone the browser uses. */
++    public static void setPerformanceMode(@PerformanceMode int mode) {
++        ChromeSharedPreferences.getInstance()
++                .writeInt(ChromePreferenceKeys.KIWI_PERFORMANCE_MODE, mode);
++    }
++
+     /** How many frames per second to draw at most, or that there is no limit. */
+     public static @FrameLimit int getFrameLimit() {
++        // Until the user chooses a limit, it depends on the mode.
++        int defaultLimit =
++                getPerformanceMode() == PerformanceMode.FULL
++                        ? FrameLimit.OFF
++                        : FrameLimit.BATTERY_SAVER;
+         int limit =
+                 ChromeSharedPreferences.getInstance()
+-                        .readInt(ChromePreferenceKeys.KIWI_FRAME_LIMIT, FrameLimit.OFF);
++                        .readInt(ChromePreferenceKeys.KIWI_FRAME_LIMIT, defaultLimit);
+         return limit > FrameLimit.OFF && limit <= FrameLimit.BATTERY_SAVER
+                 ? limit
+                 : FrameLimit.OFF;
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -2603,6 +2603,18 @@
+       <message name="IDS_KIWI_PERFORMANCE_TITLE" desc="Title of the settings screen with the options that save battery. [CHAR_LIMIT=32]">
+         Performance and battery
+       </message>
++      <message name="IDS_KIWI_PERFORMANCE_MODE_TITLE" desc="Title of the setting that chooses how much of the phone the browser uses.">
++        Use of your phone
++      </message>
++      <message name="IDS_KIWI_PERFORMANCE_MODE_LIGHT" desc="Option of the setting that chooses how much of the phone the browser uses. It uses little memory and battery.">
++        Light (recommended)
++      </message>
++      <message name="IDS_KIWI_PERFORMANCE_MODE_FULL" desc="Option of the setting that chooses how much of the phone the browser uses. It uses more memory to be faster.">
++        Full
++      </message>
++      <message name="IDS_KIWI_PERFORMANCE_MODE_INFO" desc="Explains the setting that chooses how much of the phone the browser uses.">
++        Light keeps up to 2 pages per tab in memory to go back to them at once, and lowers the frames per second while your phone’s battery saver is on. Full keeps up to 6, leaves a process ready for the next page and has no frame limit, so it opens pages sooner and uses more memory and battery. Both protect you the same.
++      </message>
+       <message name="IDS_KIWI_FRAME_LIMIT_TITLE" desc="Title of the setting that chooses how many frames per second the browser draws at most.">
+         Frames per second limit
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="4922916910731565382">Ligero deja en memoria hasta 2 páginas por pestaña para volver a ellas al instante, y baja los cuadros por segundo mientras el ahorro de batería del teléfono está encendido. Completo deja hasta 6, tiene un proceso listo para la siguiente página y no limita los cuadros, así que abre antes las páginas y gasta más memoria y batería. Los dos te protegen igual.</translation>
++<translation id="4311195029067684288">Completo</translation>
++<translation id="9206209231409991687">Ligero (recomendado)</translation>
++<translation id="4567953888892005401">Uso del teléfono</translation>
+ <translation id="211842851341074392">A tu gusto</translation>
+ <translation id="7323810177026303732">Limpio: botones, menú y pestañas al alcance del pulgar</translation>
+ <translation id="6878499344003239096">Clásico, como Kiwi Browser</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,10 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="4922916910731565382">Ligero deja en memoria hasta 2 páginas por pestaña para volver a ellas al instante, y baja los cuadros por segundo mientras el ahorro de batería del teléfono está encendido. Completo deja hasta 6, tiene un proceso listo para la siguiente página y no limita los cuadros, así que abre antes las páginas y gasta más memoria y batería. Los dos te protegen igual.</translation>
++<translation id="4311195029067684288">Completo</translation>
++<translation id="9206209231409991687">Ligero (recomendado)</translation>
++<translation id="4567953888892005401">Uso del teléfono</translation>
+ <translation id="211842851341074392">A tu gusto</translation>
+ <translation id="7323810177026303732">Limpio: botones, menú y pestañas al alcance del pulgar</translation>
+ <translation id="6878499344003239096">Clásico, como Kiwi Browser</translation>
