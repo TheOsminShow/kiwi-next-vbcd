@@ -1,0 +1,1152 @@
+description: Kiwi NXT - interruptor "Descargar con otra app" en Ajustes > Descargas, desactivado de fabrica. Con el, los archivos que pides van al gestor de descargas instalado que elijas, o pregunta cada vez, con "Este navegador" como primera opcion. Solo pasan archivos http y https que pidio la persona: nunca los de Incognito, ni los que una pagina baja por su cuenta, ni las extensiones, ni los que Chromium advierte por ir sin cifrar. Las cookies del sitio solo se envian con otro interruptor, tambien desactivado, a una app fija, y se apaga al cambiar de app. Si la app no abre, el archivo se baja aqui. Adaptado de BareExternalDownload de Bare Browser 2.3.0 (https://github.com/BareBrowser/bare-browser), licencia BSD de 3 clausulas, Copyright (c) 2026, Bare contributors; el texto de la licencia va dentro de los archivos
+author: Kiwi NXT
+
+---
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -255,6 +255,8 @@
+       "android/duplicate_download_dialog_bridge_delegate.cc",
+       "android/insecure_download_dialog_bridge.cc",
+       "android/items/offline_content_aggregator_factory_android.cc",
++      "android/kiwi_external_download.cc",
++      "android/kiwi_external_download.h",
+       "android/new_navigation_observer.cc",
+       "android/open_download_dialog_bridge.cc",
+       "android/open_download_dialog_bridge_delegate.cc",
+--- a/chrome/browser/download/android/BUILD.gn
++++ b/chrome/browser/download/android/BUILD.gn
+@@ -64,6 +64,7 @@
+     "java/src/org/chromium/chrome/browser/download/DownloadStatus.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonController.java",
+     "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
++    "java/src/org/chromium/chrome/browser/download/KiwiExternalDownload.java",
+     "java/src/org/chromium/chrome/browser/download/MediaStoreHelper.java",
+     "java/src/org/chromium/chrome/browser/download/MimeUtils.java",
+     "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
+@@ -136,6 +137,7 @@
+     "//third_party/android_deps:material_design_java",
+     "//third_party/androidx:androidx_activity_activity_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
++    "//third_party/androidx:androidx_appcompat_appcompat_java",
+     "//third_party/androidx:androidx_appcompat_appcompat_resources_java",
+     "//third_party/androidx:androidx_core_core_java",
+     "//third_party/androidx:androidx_fragment_fragment_java",
+@@ -184,6 +186,7 @@
+     "java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
+     "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
++    "java/src/org/chromium/chrome/browser/download/KiwiExternalDownload.java",
+     "java/src/org/chromium/chrome/browser/download/MimeUtils.java",
+     "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/StringUtils.java",
+--- a/chrome/browser/download/android/java/res/xml/download_preferences.xml
++++ b/chrome/browser/download/android/java/res/xml/download_preferences.xml
+@@ -22,4 +22,23 @@
+         android:key="auto_open_pdf_enabled"
+         android:title="@string/auto_open_pdf_enabled_title"
+         android:summaryOff="@string/text_off"/>
++
++    <!-- Kiwi NXT -->
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_download_app"
++        android:title="@string/kiwi_download_app_title"
++        android:summary="@string/kiwi_download_app_summary"
++        android:persistent="false" />
++
++    <org.chromium.components.browser_ui.settings.ChromeBaseListPreference
++        android:key="kiwi_download_app_choice"
++        android:title="@string/kiwi_download_app_choice_title"
++        android:dialogTitle="@string/kiwi_download_app_choice_title"
++        android:persistent="false" />
++
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="kiwi_download_app_cookies"
++        android:title="@string/kiwi_download_app_cookies_title"
++        android:summary="@string/kiwi_download_app_cookies_summary"
++        android:persistent="false" />
+ </PreferenceScreen>
+--- /dev/null
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/KiwiExternalDownload.java
+@@ -0,0 +1,362 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// The way in which a download is handed to another app is adapted from
++// DownloadController.java of Bare Browser 2.3.0
++// (https://github.com/BareBrowser/bare-browser), under this license:
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++package org.chromium.chrome.browser.download;
++
++import android.app.Activity;
++import android.content.ActivityNotFoundException;
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.graphics.drawable.Drawable;
++import android.net.Uri;
++import android.os.Bundle;
++import android.provider.Browser;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.ArrayAdapter;
++import android.widget.TextView;
++
++import androidx.appcompat.app.AlertDialog;
++
++import org.jni_zero.CalledByNative;
++import org.jni_zero.JNINamespace;
++import org.jni_zero.JniType;
++
++import org.chromium.base.ApplicationStatus;
++import org.chromium.base.Callback;
++import org.chromium.base.ContextUtils;
++import org.chromium.base.Log;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
++import org.chromium.ui.widget.Toast;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Kiwi NXT: hands downloads to another app, such as a download manager. Only for those who turn it
++ * on in Settings > Downloads.
++ *
++ * <p>Cookies and the page's address belong to the user, so nothing here logs or keeps them.
++ */
++@NullMarked
++@JNINamespace("kiwi")
++public class KiwiExternalDownload {
++    private static final String TAG = "KiwiDownload";
++
++    /** What a download manager registers for, even when it does not know the type of a file. */
++    private static final String ANY_FILE = "application/octet-stream";
++
++    /** Any address does: it is only used to ask Android which apps take files from the web. */
++    private static final String EXAMPLE_URL = "https://example.com/file.bin";
++
++    /** An app that can take a download. */
++    public static class App {
++        /** The screen of the app. One app may have several: a downloader and a browser. */
++        public final ComponentName component;
++
++        public final CharSequence label;
++
++        /** The file type under which the app takes the download. */
++        private final String mMimeType;
++
++        private final ResolveInfo mInfo;
++
++        private App(ComponentName component, CharSequence label, String mimeType, ResolveInfo info) {
++            this.component = component;
++            this.label = label;
++            mMimeType = mimeType;
++            mInfo = info;
++        }
++    }
++
++    /** A download that the browser was about to start, and what the page knew about it. */
++    public static class Request {
++        private final String mUrl;
++        private final String mMimeType;
++        private final String mReferrer;
++        private final String mUserAgent;
++        private final String mCookie;
++        private final String mFileName;
++
++        /** Everything but the address may be empty. */
++        public Request(
++                String url,
++                String mimeType,
++                String referrer,
++                String userAgent,
++                String cookie,
++                String fileName) {
++            mUrl = url;
++            mMimeType = mimeType;
++            mReferrer = referrer;
++            mUserAgent = userAgent;
++            mCookie = cookie;
++            mFileName = fileName;
++        }
++    }
++
++    private KiwiExternalDownload() {}
++
++    /** Whether downloads go to another app. */
++    public static boolean isEnabled() {
++        return KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_DOWNLOAD_APP_ON);
++    }
++
++    /**
++     * Whether the app also gets the cookies of the file's website. Only one that the user chose in
++     * Settings: a list of apps is too easy to tap by mistake.
++     */
++    @CalledByNative
++    public static boolean sendsCookies() {
++        return KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_DOWNLOAD_APP_COOKIES)
++                && !getChosenApp().isEmpty();
++    }
++
++    /** The chosen app, as a flattened component, or an empty text to ask every time. */
++    public static String getChosenApp() {
++        return ChromeSharedPreferences.getInstance()
++                .readString(ChromePreferenceKeys.KIWI_DOWNLOAD_APP, "");
++    }
++
++    /** Stores the chosen app. An empty text means to ask every time. */
++    public static void setChosenApp(String component) {
++        ChromeSharedPreferences.getInstance()
++                .writeString(ChromePreferenceKeys.KIWI_DOWNLOAD_APP, component);
++    }
++
++    /** The installed apps that take files of any type from the web. */
++    public static List<App> findDownloadApps(Context context) {
++        return findApps(context, EXAMPLE_URL, ANY_FILE);
++    }
++
++    /**
++     * Whether another app will take this download. When it is false, the browser downloads the file
++     * as usual, so a download is never lost because an app is gone or does not want it.
++     */
++    @CalledByNative
++    public static boolean canSend(
++            @JniType("std::string") String url, @JniType("std::string") String mimeType) {
++        if (!isEnabled()) return false;
++        List<App> apps = findApps(ContextUtils.getApplicationContext(), url, mimeType);
++        String chosen = getChosenApp();
++        if (!chosen.isEmpty()) return findApp(apps, chosen) != null;
++        // Asking needs a screen to ask on.
++        return !apps.isEmpty() && getActivity() != null;
++    }
++
++    @CalledByNative
++    private static void send(
++            @JniType("std::string") String url,
++            @JniType("std::string") String mimeType,
++            @JniType("std::string") String referrer,
++            @JniType("std::string") String userAgent,
++            @JniType("std::string") String cookie,
++            @JniType("std::u16string") String fileName,
++            Callback<Boolean> onDone) {
++        send(new Request(url, mimeType, referrer, userAgent, cookie, fileName), onDone);
++    }
++
++    /**
++     * Sends a download to the chosen app, or asks which one.
++     *
++     * @param request The download.
++     * @param onDone Gets whether the browser has to download the file after all.
++     */
++    public static void send(Request request, Callback<Boolean> onDone) {
++        Context context = ContextUtils.getApplicationContext();
++        List<App> apps = findApps(context, request.mUrl, request.mMimeType);
++        String chosen = getChosenApp();
++        if (!chosen.isEmpty()) {
++            App app = findApp(apps, chosen);
++            if (app == null) {
++                onDone.onResult(true);
++            } else {
++                sendTo(context, app, request, onDone);
++            }
++            return;
++        }
++        Activity activity = getActivity();
++        if (activity == null || apps.isEmpty()) {
++            onDone.onResult(true);
++            return;
++        }
++        ask(activity, apps, request, onDone);
++    }
++
++    private static @Nullable Activity getActivity() {
++        Activity activity = ApplicationStatus.getLastTrackedFocusedActivity();
++        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
++        return activity;
++    }
++
++    private static @Nullable App findApp(List<App> apps, String component) {
++        for (App app : apps) {
++            if (app.component.flattenToString().equals(component)) return app;
++        }
++        return null;
++    }
++
++    /**
++     * The apps that take this file, without this browser. An app that does not declare the exact
++     * type of the file may still take it as a file of any type.
++     */
++    private static List<App> findApps(Context context, String url, String mimeType) {
++        PackageManager packageManager = context.getPackageManager();
++        List<App> apps = new ArrayList<>();
++        addApps(context, packageManager, url, mimeType, apps);
++        if (!ANY_FILE.equals(mimeType)) addApps(context, packageManager, url, ANY_FILE, apps);
++        return apps;
++    }
++
++    private static void addApps(
++            Context context,
++            PackageManager packageManager,
++            String url,
++            String mimeType,
++            List<App> apps) {
++        if (mimeType.isEmpty()) return;
++        Intent intent = new Intent(Intent.ACTION_VIEW);
++        intent.setDataAndType(Uri.parse(url), mimeType);
++        for (ResolveInfo info : packageManager.queryIntentActivities(intent, 0)) {
++            if (info.activityInfo == null
++                    || !info.activityInfo.exported
++                    || context.getPackageName().equals(info.activityInfo.packageName)) {
++                continue;
++            }
++            ComponentName component =
++                    new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
++            if (findApp(apps, component.flattenToString()) != null) continue;
++            CharSequence label = info.loadLabel(packageManager);
++            apps.add(new App(component, label, mimeType, info));
++        }
++    }
++
++    private static void ask(
++            Activity activity,
++            List<App> apps,
++            Request request,
++            Callback<Boolean> onDone) {
++        PackageManager packageManager = activity.getPackageManager();
++        List<CharSequence> labels = new ArrayList<>();
++        List<Drawable> icons = new ArrayList<>();
++        labels.add(activity.getString(R.string.kiwi_download_app_here));
++        icons.add(activity.getApplicationInfo().loadIcon(packageManager));
++        for (App app : apps) {
++            labels.add(app.label);
++            icons.add(app.mInfo.loadIcon(packageManager));
++        }
++
++        AlertDialog.Builder builder =
++                new AlertDialog.Builder(activity, R.style.ThemeOverlay_BrowserUI_AlertDialog);
++        ArrayAdapter<CharSequence> adapter =
++                new ArrayAdapter<>(
++                        builder.getContext(), android.R.layout.simple_list_item_1, labels) {
++                    @Override
++                    public View getView(int position, @Nullable View convertView, ViewGroup list) {
++                        TextView view = (TextView) super.getView(position, convertView, list);
++                        float density = list.getResources().getDisplayMetrics().density;
++                        int size = Math.round(32 * density);
++                        Drawable icon = icons.get(position);
++                        icon.setBounds(0, 0, size, size);
++                        view.setCompoundDrawablesRelative(icon, null, null, null);
++                        view.setCompoundDrawablePadding(size / 2);
++                        return view;
++                    }
++                };
++        builder.setTitle(R.string.kiwi_download_app_ask_title)
++                .setAdapter(
++                        adapter,
++                        (dialog, which) -> {
++                            if (which == 0) {
++                                onDone.onResult(true);
++                            } else {
++                                sendTo(activity, apps.get(which - 1), request, onDone);
++                            }
++                        })
++                .setNegativeButton(R.string.cancel, (dialog, which) -> dialog.cancel())
++                .setOnCancelListener((dialog) -> onDone.onResult(false))
++                .show();
++    }
++
++    private static void sendTo(
++            Context context, App app, Request request, Callback<Boolean> onDone) {
++        try {
++            context.startActivity(createIntent(app, request));
++        } catch (ActivityNotFoundException | SecurityException e) {
++            Log.w(TAG, "The chosen app did not open.");
++            Toast.makeText(context, R.string.kiwi_download_app_failed, Toast.LENGTH_LONG).show();
++            onDone.onResult(true);
++            return;
++        }
++        onDone.onResult(false);
++    }
++
++    /**
++     * The address and the type are what every download manager reads. The rest goes in the bundle
++     * that browsers have always used for the headers of a request. It names one app: the cookies
++     * must not reach any other.
++     */
++    private static Intent createIntent(App app, Request request) {
++        Intent intent = new Intent(Intent.ACTION_VIEW);
++        intent.setDataAndType(Uri.parse(request.mUrl), app.mMimeType);
++        intent.setComponent(app.component);
++        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++
++        Bundle headers = new Bundle();
++        if (!request.mReferrer.isEmpty()) {
++            headers.putString("Referer", request.mReferrer);
++            intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse(request.mReferrer));
++        }
++        if (!request.mUserAgent.isEmpty()) headers.putString("User-Agent", request.mUserAgent);
++        if (!request.mCookie.isEmpty()) headers.putString("Cookie", request.mCookie);
++        if (!headers.isEmpty()) intent.putExtra(Browser.EXTRA_HEADERS, headers);
++
++        // Android has no standard name for this. These are the ones that download managers read.
++        if (!request.mFileName.isEmpty()) {
++            intent.putExtra(Intent.EXTRA_TITLE, request.mFileName);
++            intent.putExtra("title", request.mFileName);
++            intent.putExtra("filename", request.mFileName);
++            intent.putExtra("name", request.mFileName);
++        }
++        return intent;
++    }
++}
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java
+@@ -18,21 +18,28 @@
+ import org.chromium.chrome.browser.download.DownloadDialogBridge;
+ import org.chromium.chrome.browser.download.DownloadDirectoryProvider;
+ import org.chromium.chrome.browser.download.DownloadPromptStatus;
++import org.chromium.chrome.browser.download.KiwiExternalDownload;
+ import org.chromium.chrome.browser.download.MimeUtils;
+ import org.chromium.chrome.browser.download.R;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.pdf.PdfUtils;
++import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
++import org.chromium.chrome.browser.preferences.KiwiPreferences;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
+ import org.chromium.chrome.browser.settings.ChromeManagedPreferenceDelegate;
+ import org.chromium.chrome.browser.settings.search.ChromeBaseSearchIndexProvider;
++import org.chromium.components.browser_ui.settings.ChromeBaseListPreference;
+ import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
+ import org.chromium.components.browser_ui.settings.ManagedPreferenceDelegate;
+ import org.chromium.components.browser_ui.settings.SettingsUtils;
+ import org.chromium.components.browser_ui.settings.search.SettingsIndexData;
+ import org.chromium.components.user_prefs.UserPrefs;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ /** Fragment containing Download settings. */
+ @NullMarked
+ public class DownloadSettings extends ChromeBaseSettingsFragment
+@@ -41,6 +48,11 @@
+     public static final String PREF_LOCATION_PROMPT_ENABLED = "location_prompt_enabled";
+     public static final String PREF_AUTO_OPEN_PDF_ENABLED = "auto_open_pdf_enabled";
+ 
++    // Kiwi NXT: the downloads that go to another app.
++    public static final String PREF_KIWI_DOWNLOAD_APP = "kiwi_download_app";
++    public static final String PREF_KIWI_DOWNLOAD_APP_CHOICE = "kiwi_download_app_choice";
++    public static final String PREF_KIWI_DOWNLOAD_APP_COOKIES = "kiwi_download_app_cookies";
++
+     private DownloadLocationPreference mLocationChangePref;
+     private ChromeSwitchPreference mLocationPromptEnabledPref;
+     private ManagedPreferenceDelegate mLocationPromptEnabledPrefDelegate;
+@@ -87,6 +99,61 @@
+                             : getActivity().getString(R.string.auto_open_pdf_enabled_description);
+             mAutoOpenPdfEnabledPref.setSummaryOn(summary);
+         }
++
++        findPreference(PREF_KIWI_DOWNLOAD_APP).setOnPreferenceChangeListener(this);
++        findPreference(PREF_KIWI_DOWNLOAD_APP_CHOICE).setOnPreferenceChangeListener(this);
++        findPreference(PREF_KIWI_DOWNLOAD_APP_COOKIES).setOnPreferenceChangeListener(this);
++    }
++
++    /**
++     * Kiwi NXT: shows which app gets the downloads. The list and the cookies only appear when they
++     * do something. An app may have been removed since the last time, so this looks for them again.
++     */
++    private void updateKiwiDownloadApp() {
++        ChromeSwitchPreference enabled =
++                (ChromeSwitchPreference) findPreference(PREF_KIWI_DOWNLOAD_APP);
++        ChromeBaseListPreference choice =
++                (ChromeBaseListPreference) findPreference(PREF_KIWI_DOWNLOAD_APP_CHOICE);
++        ChromeSwitchPreference cookies =
++                (ChromeSwitchPreference) findPreference(PREF_KIWI_DOWNLOAD_APP_COOKIES);
++
++        boolean isEnabled = KiwiExternalDownload.isEnabled();
++        enabled.setChecked(isEnabled);
++        choice.setVisible(isEnabled);
++        if (!isEnabled) {
++            cookies.setVisible(false);
++            return;
++        }
++
++        List<CharSequence> labels = new ArrayList<>();
++        List<CharSequence> components = new ArrayList<>();
++        labels.add(getString(R.string.kiwi_download_app_ask));
++        components.add("");
++        for (KiwiExternalDownload.App app :
++                KiwiExternalDownload.findDownloadApps(requireContext())) {
++            labels.add(app.label);
++            components.add(app.component.flattenToString());
++        }
++        String chosen = KiwiExternalDownload.getChosenApp();
++        if (!components.contains(chosen)) {
++            // The cookies were for that app, not for the next one.
++            chosen = "";
++            KiwiExternalDownload.setChosenApp(chosen);
++            KiwiPreferences.setEnabled(ChromePreferenceKeys.KIWI_DOWNLOAD_APP_COOKIES, false);
++        }
++        boolean hasApps = components.size() > 1;
++        choice.setEntries(labels.toArray(new CharSequence[0]));
++        choice.setEntryValues(components.toArray(new CharSequence[0]));
++        choice.setValue(chosen);
++        choice.setEnabled(hasApps);
++        choice.setSummary(
++                hasApps
++                        ? labels.get(components.indexOf(chosen))
++                        : getString(R.string.kiwi_download_app_none));
++
++        cookies.setVisible(!chosen.isEmpty());
++        cookies.setChecked(
++                KiwiPreferences.isEnabled(ChromePreferenceKeys.KIWI_DOWNLOAD_APP_COOKIES));
+     }
+ 
+     private static boolean shouldHideLocationPromptPref(Profile profile) {
+@@ -132,6 +199,7 @@
+     }
+ 
+     private void updateDownloadSettings() {
++        updateKiwiDownloadApp();
+         mLocationChangePref.updateSummary();
+ 
+         boolean isLocationDialogManaged =
+@@ -178,6 +246,20 @@
+             }
+         } else if (PREF_AUTO_OPEN_PDF_ENABLED.equals(preference.getKey())) {
+             UserPrefs.get(getProfile()).setBoolean(Pref.AUTO_OPEN_PDF_ENABLED, (boolean) newValue);
++        } else if (PREF_KIWI_DOWNLOAD_APP.equals(preference.getKey())) {
++            KiwiPreferences.setEnabled(
++                    ChromePreferenceKeys.KIWI_DOWNLOAD_APP_ON, (boolean) newValue);
++            updateKiwiDownloadApp();
++        } else if (PREF_KIWI_DOWNLOAD_APP_CHOICE.equals(preference.getKey())) {
++            // Each app has to be trusted with the cookies on its own.
++            if (!KiwiExternalDownload.getChosenApp().equals(newValue)) {
++                KiwiPreferences.setEnabled(ChromePreferenceKeys.KIWI_DOWNLOAD_APP_COOKIES, false);
++            }
++            KiwiExternalDownload.setChosenApp((String) newValue);
++            updateKiwiDownloadApp();
++        } else if (PREF_KIWI_DOWNLOAD_APP_COOKIES.equals(preference.getKey())) {
++            KiwiPreferences.setEnabled(
++                    ChromePreferenceKeys.KIWI_DOWNLOAD_APP_COOKIES, (boolean) newValue);
+         }
+         return true;
+     }
+@@ -209,6 +291,12 @@
+                     if (shouldEnableAutoOpenPdf(profile)) {
+                         indexData.removeEntry(getUniqueId(PREF_AUTO_OPEN_PDF_ENABLED));
+                     }
++                    if (!KiwiExternalDownload.isEnabled()) {
++                        indexData.removeEntry(getUniqueId(PREF_KIWI_DOWNLOAD_APP_CHOICE));
++                    }
++                    if (!KiwiExternalDownload.sendsCookies()) {
++                        indexData.removeEntry(getUniqueId(PREF_KIWI_DOWNLOAD_APP_COOKIES));
++                    }
+                 }
+             };
+ }
+--- /dev/null
++++ b/chrome/browser/download/android/kiwi_external_download.cc
+@@ -0,0 +1,332 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// When a download may go to another app, and what goes along with it, is
++// adapted from bare_download_handoff.cc and chrome_download_manager_delegate.cc
++// of Bare Browser 2.3.0 (https://github.com/BareBrowser/bare-browser), under
++// this license:
++//
++// Copyright (c) 2026, Bare contributors
++//
++// Redistribution and use in source and binary forms, with or without
++// modification, are permitted provided that the following conditions are met:
++//
++// 1. Redistributions of source code must retain the above copyright notice, this
++//    list of conditions and the following disclaimer.
++//
++// 2. Redistributions in binary form must reproduce the above copyright notice,
++//    this list of conditions and the following disclaimer in the documentation
++//    and/or other materials provided with the distribution.
++//
++// 3. Neither the name of the copyright holder nor the names of its
++//    contributors may be used to endorse or promote products derived from
++//    this software without specific prior written permission.
++//
++// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++// DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++// SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++#include "chrome/browser/download/android/kiwi_external_download.h"
++
++#include <memory>
++#include <optional>
++#include <set>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "base/android/callback_android.h"
++#include "base/android/jni_android.h"
++#include "base/android/jni_string.h"
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/memory/weak_ptr.h"
++#include "base/no_destructor.h"
++#include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/task/bind_post_task.h"
++#include "chrome/browser/download/android/download_controller.h"
++#include "chrome/browser/profiles/profile.h"
++#include "components/download/public/common/download_create_info.h"
++#include "components/download/public/common/download_save_info.h"
++#include "components/download/public/common/download_source.h"
++#include "components/download/public/common/download_url_parameters.h"
++#include "components/embedder_support/user_agent_utils.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/download_manager.h"
++#include "content/public/browser/download_request_utils.h"
++#include "content/public/browser/storage_partition.h"
++#include "content/public/browser/web_contents.h"
++#include "net/base/filename_util.h"
++#include "net/base/isolation_info.h"
++#include "net/base/schemeful_site.h"
++#include "net/cookies/cookie_access_result.h"
++#include "net/cookies/cookie_options.h"
++#include "net/cookies/cookie_partition_key.h"
++#include "net/cookies/cookie_partition_key_collection.h"
++#include "net/cookies/cookie_util.h"
++#include "net/cookies/site_for_cookies.h"
++#include "net/http/http_request_headers.h"
++#include "net/traffic_annotation/network_traffic_annotation.h"
++#include "net/url_request/referrer_policy.h"
++#include "services/network/public/mojom/cookie_manager.mojom.h"
++#include "ui/base/page_transition_types.h"
++#include "url/gurl.h"
++#include "url/origin.h"
++#include "url/url_constants.h"
++
++// Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/browser/download/android/jni_headers/KiwiExternalDownload_jni.h"
++
++namespace kiwi {
++
++namespace {
++
++// What it takes to hand over a download, or to start it again in the browser.
++struct Handoff {
++  GURL url;
++  std::string mime_type;
++  std::string user_agent;
++  std::u16string file_name;
++  std::u16string suggested_name;
++  GURL referrer;
++  net::ReferrerPolicy referrer_policy;
++  std::optional<url::Origin> initiator;
++  base::WeakPtr<content::WebContents> web_contents;
++};
++
++// The addresses that the user, when asked for an app, chose to download here.
++// Each one is let through once.
++std::set<GURL>& GetDownloadsForThisBrowser() {
++  static base::NoDestructor<std::set<GURL>> urls;
++  return *urls;
++}
++
++// True when the browser, not the script of a page, started this navigation: a
++// link opened from another app, an address that was typed, or any other type
++// that a page is not allowed to send. Going back in the history does not count:
++// a page can do that by itself.
++bool IsStartedByBrowser(std::optional<ui::PageTransition> transition) {
++  if (!transition || (*transition & ui::PAGE_TRANSITION_FORWARD_BACK)) {
++    return false;
++  }
++  if (*transition &
++      (ui::PAGE_TRANSITION_FROM_API | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR)) {
++    return true;
++  }
++  return !ui::PageTransitionIsWebTriggerable(*transition);
++}
++
++// Whether the user asked for this file. A page that starts a download by itself
++// must not be able to open other apps.
++bool IsAskedByUser(const download::DownloadCreateInfo& info) {
++  switch (info.download_source) {
++    // These menus start downloads without the mark of a tap.
++    case download::DownloadSource::CONTEXT_MENU:
++    case download::DownloadSource::TOOLBAR_MENU:
++      return true;
++    case download::DownloadSource::EXTENSION_API:
++    case download::DownloadSource::EXTENSION_INSTALLER:
++    case download::DownloadSource::INTERNAL_API:
++    case download::DownloadSource::OFFLINE_PAGE:
++    case download::DownloadSource::RETRY:
++    case download::DownloadSource::RETRY_FROM_BUBBLE:
++      return false;
++    default:
++      return info.has_user_gesture || IsStartedByBrowser(info.transition_type);
++  }
++}
++
++// The browser warns before it saves a file that a secure page asks for over an
++// insecure connection. Another app would not, so that file stays here.
++bool NeedsInsecureDownloadWarning(const download::DownloadCreateInfo& info) {
++  return info.request_initiator &&
++         info.request_initiator->scheme() == url::kHttpsScheme &&
++         !info.url().SchemeIsCryptographic();
++}
++
++// The browser installs these by itself.
++bool IsExtension(const std::string& mime_type,
++                 const std::u16string& file_name) {
++  return mime_type == "application/x-chrome-extension" ||
++         base::EndsWith(file_name, u".crx",
++                        base::CompareCase::INSENSITIVE_ASCII);
++}
++
++// Starts the download again, now in the browser, like "Download link" does.
++void DownloadHere(const Handoff& handoff) {
++  content::WebContents* web_contents = handoff.web_contents.get();
++  if (!web_contents) {
++    return;
++  }
++  std::unique_ptr<download::DownloadUrlParameters> params =
++      content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
++          web_contents, handoff.url,
++          TRAFFIC_ANNOTATION_WITHOUT_PROTO("Download via context menu"));
++  params->set_referrer(handoff.referrer);
++  params->set_referrer_policy(handoff.referrer_policy);
++  if (handoff.initiator) {
++    params->set_initiator(handoff.initiator);
++  }
++  params->set_suggested_name(handoff.suggested_name);
++  params->set_download_source(download::DownloadSource::CONTEXT_MENU);
++  GetDownloadsForThisBrowser().insert(handoff.url.GetWithoutRef());
++  web_contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
++      std::move(params));
++}
++
++void OnHandoffDone(const Handoff& handoff, bool download_here) {
++  if (download_here) {
++    DownloadHere(handoff);
++    return;
++  }
++  // A tab that a link opened only to download the file has nothing to show.
++  DownloadController::CloseTabIfEmpty(handoff.web_contents.get(), nullptr);
++}
++
++void Send(const Handoff& handoff, const std::string& cookie) {
++  JNIEnv* env = base::android::AttachCurrentThread();
++  // Closing the tab or starting a download in the middle of another one is not
++  // safe, so the answer always waits for its turn.
++  base::OnceCallback<void(bool)> on_done = base::BindPostTaskToCurrentDefault(
++      base::BindOnce(&OnHandoffDone, handoff));
++  // The referrer of the request already follows the policy of the page.
++  Java_KiwiExternalDownload_send(
++      env, handoff.url.spec(), handoff.mime_type,
++      handoff.referrer.SchemeIsHTTPOrHTTPS()
++          ? handoff.referrer.GetAsReferrer().spec()
++          : std::string(),
++      handoff.user_agent, cookie, handoff.file_name,
++      base::android::ToJniCallback(env, std::move(on_done)));
++}
++
++// Joins the cookies as the browser does to send them. They are what keeps the
++// user signed in: they must never be logged.
++void SendWithCookies(const Handoff& handoff,
++                     const net::CookieAccessResultList& cookies,
++                     const net::CookieAccessResultList& excluded_cookies) {
++  std::string header;
++  for (const net::CookieWithAccessResult& entry : cookies) {
++    if (!entry.access_result.status.IsInclude()) {
++      continue;
++    }
++    if (!header.empty()) {
++      header += "; ";
++    }
++    header += entry.cookie.Name() + "=" + entry.cookie.Value();
++  }
++  Send(handoff, header);
++}
++
++// Asks for the cookies that the browser itself would send for this file, and
++// then hands it over. Returns false, and does nothing, when it would send none:
++// there is not enough information, or a frame of another website asks for it.
++bool SendWithSignIn(Profile* profile,
++                    const download::DownloadCreateInfo& info,
++                    const Handoff& handoff) {
++  if (!info.isolation_info) {
++    return false;
++  }
++  const GURL& url = info.url();
++  const net::IsolationInfo& isolation = *info.isolation_info;
++  const bool is_main_frame =
++      isolation.request_type() == net::IsolationInfo::RequestType::kMainFrame;
++  if (!is_main_frame && !isolation.site_for_cookies().IsFirstParty(url)) {
++    return false;
++  }
++  net::CookieOptions options;
++  options.set_include_httponly();
++  options.set_same_site_cookie_context(
++      net::cookie_util::ComputeSameSiteContextForRequest(
++          net::HttpRequestHeaders::kGetMethod, info.url_chain,
++          isolation.site_for_cookies(), info.request_initiator, is_main_frame,
++          /*force_ignore_site_for_cookies=*/false,
++          /*ignore_unsafe_method_for_same_site_lax=*/false));
++  std::optional<net::CookiePartitionKey> key =
++      net::CookiePartitionKey::FromNetworkIsolationKey(
++          isolation.network_isolation_key(), isolation.site_for_cookies(),
++          net::SchemefulSite(url), is_main_frame);
++  profile->GetDefaultStoragePartition()
++      ->GetCookieManagerForBrowserProcess()
++      ->GetCookieList(url, options,
++                      key ? net::CookiePartitionKeyCollection(*key)
++                          : net::CookiePartitionKeyCollection(),
++                      base::BindOnce(&SendWithCookies, handoff));
++  return true;
++}
++
++}  // namespace
++
++bool MaybeSendDownloadToOtherApp(Profile* profile,
++                                 const download::DownloadCreateInfo& info,
++                                 const std::string& user_agent,
++                                 content::WebContents* web_contents) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  // `transient` is a PDF that opens in the tab.
++  if (!web_contents || info.url_chain.empty() || info.transient ||
++      profile->IsOffTheRecord()) {
++    return false;
++  }
++  if (GetDownloadsForThisBrowser().erase(
++          info.url_chain.front().GetWithoutRef())) {
++    return false;
++  }
++  const GURL& url = info.url();
++  if (info.method != net::HttpRequestHeaders::kGetMethod ||
++      !url.SchemeIsHTTPOrHTTPS() || !IsAskedByUser(info) ||
++      NeedsInsecureDownloadWarning(info)) {
++    return false;
++  }
++
++  Handoff handoff;
++  handoff.url = url;
++  handoff.mime_type = info.mime_type;
++  if (info.save_info) {
++    handoff.suggested_name = info.save_info->suggested_name;
++  }
++  // The other app makes its own request and may not see the name that the
++  // website gave to the file, so it goes along.
++  handoff.file_name = net::GetSuggestedFilename(
++      url, info.content_disposition, /*referrer_charset=*/std::string(),
++      base::UTF16ToUTF8(handoff.suggested_name), info.mime_type,
++      /*default_name=*/std::string());
++  if (IsExtension(info.mime_type, handoff.file_name)) {
++    return false;
++  }
++
++  JNIEnv* env = base::android::AttachCurrentThread();
++  if (!Java_KiwiExternalDownload_canSend(env, url.spec(), info.mime_type)) {
++    return false;
++  }
++
++  handoff.user_agent = user_agent;
++  if (handoff.user_agent.empty()) {
++    handoff.user_agent = web_contents->GetUserAgentOverride().ua_string_override;
++  }
++  if (handoff.user_agent.empty()) {
++    handoff.user_agent = embedder_support::GetUserAgent();
++  }
++  handoff.referrer = info.referrer_url;
++  handoff.referrer_policy = info.referrer_policy;
++  handoff.initiator = info.request_initiator;
++  handoff.web_contents = web_contents->GetWeakPtr();
++
++  if (!Java_KiwiExternalDownload_sendsCookies(env) ||
++      !SendWithSignIn(profile, info, handoff)) {
++    Send(handoff, /*cookie=*/std::string());
++  }
++  return true;
++}
++
++}  // namespace kiwi
++
++DEFINE_JNI(KiwiExternalDownload)
+--- /dev/null
++++ b/chrome/browser/download/android/kiwi_external_download.h
+@@ -0,0 +1,35 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_DOWNLOAD_ANDROID_KIWI_EXTERNAL_DOWNLOAD_H_
++#define CHROME_BROWSER_DOWNLOAD_ANDROID_KIWI_EXTERNAL_DOWNLOAD_H_
++
++#include <string>
++
++class Profile;
++
++namespace content {
++class WebContents;
++}
++
++namespace download {
++struct DownloadCreateInfo;
++}
++
++namespace kiwi {
++
++// Kiwi NXT: hands a download to another app, such as a download manager, if the
++// user turned that on in Settings > Downloads. Returns whether it did: then the
++// browser must not start the download.
++//
++// Only a file that the other app can ask for again and that the user asked for:
++// a plain GET of a web address, after a tap. Never from Incognito.
++bool MaybeSendDownloadToOtherApp(Profile* profile,
++                                 const download::DownloadCreateInfo& info,
++                                 const std::string& user_agent,
++                                 content::WebContents* web_contents);
++
++}  // namespace kiwi
++
++#endif  // CHROME_BROWSER_DOWNLOAD_ANDROID_KIWI_EXTERNAL_DOWNLOAD_H_
+--- a/chrome/browser/download/chrome_download_manager_delegate.cc
++++ b/chrome/browser/download/chrome_download_manager_delegate.cc
+@@ -121,6 +121,7 @@
+ #include "chrome/browser/download/android/download_utils.h"
+ #include "chrome/browser/download/android/duplicate_download_dialog_bridge_delegate.h"
+ #include "chrome/browser/download/android/insecure_download_dialog_bridge.h"
++#include "chrome/browser/download/android/kiwi_external_download.h"
+ #include "chrome/browser/download/android/new_navigation_observer.h"
+ #include "chrome/browser/flags/android/chrome_feature_list.h"
+ #include "chrome/browser/ui/android/pdf/pdf_jni_headers/PdfUtils_jni.h"  // nogncheck crbug.com/40147906
+@@ -1353,6 +1354,17 @@
+ }
+ 
+ #if BUILDFLAG(IS_ANDROID)
++// Kiwi NXT: does nothing unless the user turned it on in Settings > Downloads.
++bool ChromeDownloadManagerDelegate::InterceptDownloadForOtherApp(
++    const download::DownloadCreateInfo& info,
++    const std::string& user_agent,
++    content::WebContents* web_contents) {
++  return kiwi::MaybeSendDownloadToOtherApp(profile_, info, user_agent,
++                                           web_contents);
++}
++#endif  // BUILDFLAG(IS_ANDROID)
++
++#if BUILDFLAG(IS_ANDROID)
+ bool ChromeDownloadManagerDelegate::IsPdfAndSupported(
+     const std::string& mime_type,
+     content::WebContents* web_contents) {
+--- a/chrome/browser/download/chrome_download_manager_delegate.h
++++ b/chrome/browser/download/chrome_download_manager_delegate.h
+@@ -142,6 +142,12 @@
+       bool is_transient,
+       bool is_content_initiated,
+       content::WebContents* web_contents) override;
++#if BUILDFLAG(IS_ANDROID)
++  bool InterceptDownloadForOtherApp(
++      const download::DownloadCreateInfo& info,
++      const std::string& user_agent,
++      content::WebContents* web_contents) override;
++#endif  // BUILDFLAG(IS_ANDROID)
+   void GetSaveDir(content::BrowserContext* browser_context,
+                   base::FilePath* website_save_dir,
+                   base::FilePath* download_save_dir) override;
+--- a/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
++++ b/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java
+@@ -534,6 +534,9 @@
+     public static final String KIWI_BAR_BUTTON_EXTRA = "Chrome.Kiwi.BarButtonExtra";
+     public static final String KIWI_BAR_BUTTON_HOME = "Chrome.Kiwi.BarButtonHome";
+     public static final String KIWI_BAR_BUTTON_NEW_TAB = "Chrome.Kiwi.BarButtonNewTab";
++    public static final String KIWI_DOWNLOAD_APP = "Chrome.Kiwi.DownloadApp";
++    public static final String KIWI_DOWNLOAD_APP_COOKIES = "Chrome.Kiwi.DownloadAppCookies";
++    public static final String KIWI_DOWNLOAD_APP_ON = "Chrome.Kiwi.DownloadAppOn";
+     public static final String KIWI_EDGE_SWIPE_NAVIGATION = "Chrome.Kiwi.EdgeSwipeNavigation";
+     public static final String KIWI_KEEP_BAR_TEXT = "Chrome.Kiwi.KeepBarText";
+     public static final String KIWI_MENU_EXTENSIONS_FIRST = "Chrome.Kiwi.MenuExtensionsFirst";
+@@ -1325,6 +1328,9 @@
+                 KIWI_BAR_BUTTON_EXTRA,
+                 KIWI_BAR_BUTTON_HOME,
+                 KIWI_BAR_BUTTON_NEW_TAB,
++                KIWI_DOWNLOAD_APP,
++                KIWI_DOWNLOAD_APP_COOKIES,
++                KIWI_DOWNLOAD_APP_ON,
+                 KIWI_EDGE_SWIPE_NAVIGATION,
+                 KIWI_KEEP_BAR_TEXT,
+                 KIWI_MENU_EXTENSIONS_FIRST,
+--- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
++++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
+@@ -2447,6 +2447,36 @@
+       <message name="IDS_AUTO_OPEN_PDF_ENABLED_DESCRIPTION" desc="Description for preference that allows other apps to automatically open a pdf after download completion if the download is triggered by an external app.">
+         Downloaded PDFs automatically open with one of the PDF viewers on your device
+       </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_TITLE" desc="Title of the switch, in the settings of downloads, that sends the downloads to another app, such as a download manager.">
++        Download with another app
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_SUMMARY" desc="Summary of the switch that sends the downloads to another app.">
++        Sends the files that you download to a download manager that you have installed. Incognito downloads always stay in this browser.
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_CHOICE_TITLE" desc="Title of the setting that chooses which app gets the downloads.">
++        App for downloads
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_ASK" desc="Option of the setting that chooses which app gets the downloads: ask for each one.">
++        Ask every time
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_NONE" desc="Shown instead of the app that gets the downloads when no app can take them.">
++        No app for downloads is installed
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_COOKIES_TITLE" desc="Title of the switch that sends the cookies of a website to the app that downloads its files.">
++        Send cookies to the app
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_COOKIES_SUMMARY" desc="Summary of the switch that sends the cookies of a website to the app that downloads its files.">
++        Only needed for files that ask you to sign in. With the cookies of a website, an app can act as you there: turn this on only if you trust it.
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_ASK_TITLE" desc="Title of the list of apps that can download a file.">
++        Download with
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_HERE" desc="First option of the list of apps that can download a file: this browser.">
++        This browser
++      </message>
++      <message name="IDS_KIWI_DOWNLOAD_APP_FAILED" desc="Short message shown when the app that had to download a file did not open.">
++        The app could not be opened. The file will be downloaded here.
++      </message>
+       <message name="IDS_AUTO_OPEN_PDF_ENABLED_WITH_APP_DESCRIPTION" desc="Description for preference that allows another app to automatically open a pdf after download completion if the download is triggered by an external app.">
+         Downloaded PDFs automatically open with <ph name="APP_NAME">%1$s<ex>Drive PDF Viewer</ex></ph>
+       </message>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es-419.xtb
+@@ -5,6 +5,16 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="4395046225063499646">No se pudo abrir la app. El archivo se descargará aquí.</translation>
++<translation id="7476184123172822481">Este navegador</translation>
++<translation id="3703621559210515473">Descargar con</translation>
++<translation id="6780784041246395886">Solo hace falta para archivos que piden iniciar sesión. Con las cookies de un sitio, una app puede entrar ahí como si fueras tú: actívalo solo si confías en ella.</translation>
++<translation id="7954450970781721428">Enviar cookies a la app</translation>
++<translation id="2443251550552678766">No hay ninguna app para descargar instalada</translation>
++<translation id="6240821072888636753">Preguntar siempre</translation>
++<translation id="7645988443140070686">App para descargar</translation>
++<translation id="5525444264398672249">Envía los archivos que descargas a un gestor de descargas que tengas instalado. Las descargas de Incógnito siempre se quedan en este navegador.</translation>
++<translation id="5395982214317642828">Descargar con otra app</translation>
+ <translation id="1987760888424855404">Abrir el selector de pestañas</translation>
+ <translation id="2220064301871084092">Mostrar vista previa de las páginas</translation>
+ <translation id="991638436728790734">A la derecha</translation>
+--- a/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
++++ b/chrome/browser/ui/android/strings/translations/android_chrome_strings_es.xtb
+@@ -5,6 +5,16 @@
+ <translation id="6069712686913691967">Muestra las extensiones arriba del menú, antes de la nueva pestaña</translation>
+ <translation id="1019783565821094606"><ph name="SITE" />, mostrar la barra de direcciones</translation>
+ <translation id="704975847190844639">Mostrar siempre la barra de direcciones</translation>
++<translation id="4395046225063499646">No se pudo abrir la app. El archivo se descargará aquí.</translation>
++<translation id="7476184123172822481">Este navegador</translation>
++<translation id="3703621559210515473">Descargar con</translation>
++<translation id="6780784041246395886">Solo hace falta para archivos que piden iniciar sesión. Con las cookies de un sitio, una app puede entrar ahí como si fueras tú: actívalo solo si confías en ella.</translation>
++<translation id="7954450970781721428">Enviar cookies a la app</translation>
++<translation id="2443251550552678766">No hay ninguna app para descargar instalada</translation>
++<translation id="6240821072888636753">Preguntar siempre</translation>
++<translation id="7645988443140070686">App para descargar</translation>
++<translation id="5525444264398672249">Envía los archivos que descargas a un gestor de descargas que tengas instalado. Las descargas de Incógnito siempre se quedan en este navegador.</translation>
++<translation id="5395982214317642828">Descargar con otra app</translation>
+ <translation id="1987760888424855404">Abrir el selector de pestañas</translation>
+ <translation id="2220064301871084092">Mostrar vista previa de las páginas</translation>
+ <translation id="991638436728790734">A la derecha</translation>
+--- a/content/browser/download/download_manager_impl.cc
++++ b/content/browser/download/download_manager_impl.cc
+@@ -822,6 +822,12 @@
+     DropDownload();
+     return true;
+   }
++  // Kiwi NXT: the last one to ask, once the browser wants to keep the file.
++  if (delegate_ && delegate_->InterceptDownloadForOtherApp(info, user_agent,
++                                                           web_contents)) {
++    DropDownload();
++    return true;
++  }
+   return false;
+ }
+ 
+--- a/content/public/browser/download_manager_delegate.cc
++++ b/content/public/browser/download_manager_delegate.cc
+@@ -77,6 +77,13 @@
+   return false;
+ }
+ 
++bool DownloadManagerDelegate::InterceptDownloadForOtherApp(
++    const download::DownloadCreateInfo& info,
++    const std::string& user_agent,
++    WebContents* web_contents) {
++  return false;
++}
++
+ std::string DownloadManagerDelegate::ApplicationClientIdForFileScanning() {
+   return std::string();
+ }
+--- a/content/public/browser/download_manager_delegate.h
++++ b/content/public/browser/download_manager_delegate.h
+@@ -24,6 +24,10 @@
+ 
+ class GURL;
+ 
++namespace download {
++struct DownloadCreateInfo;
++}
++
+ namespace content {
+ 
+ class BrowserContext;
+@@ -157,6 +161,13 @@
+       bool is_content_initiated,
+       WebContents* web_contents);
+ 
++  // Kiwi NXT: returns true if another app takes the download that `info`
++  // describes. Then it is dropped here.
++  virtual bool InterceptDownloadForOtherApp(
++      const download::DownloadCreateInfo& info,
++      const std::string& user_agent,
++      WebContents* web_contents);
++
+   // Retrieve the directories to save html pages and downloads to.
+   virtual void GetSaveDir(BrowserContext* browser_context,
+                           base::FilePath* website_save_dir,

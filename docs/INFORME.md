@@ -1385,3 +1385,57 @@ Osmin aprobó la etapa 3 del plan (`docs/PLAN-CHROMIUM-159.md`, sección 9.2) y 
 5. Abre el panel en incógnito y con **Negro puro**.
 
 **Lo que se aprendió:** Robolectric corre sobre lo ya compilado con las bibliotecas de Maven y la imagen de Android que publica Chromium. Sirve para probar una pantalla nueva en 20 segundos, antes de gastar horas en compilar.
+
+### 10.65 Etapa 4: privacidad, descargas y sonido (26 dic 2026)
+
+Osmin pidió revisar el código de Bare más allá de la interfaz, reducir la telemetría, poder usar un gestor de descargas externo y oír videos con la pantalla apagada. Puso una regla: lo que gaste más memoria, procesador o gráficos es opcional y viene apagado. El plan completo está en `docs/PLAN-LIGERO-Y-EXTRAS.md`. Son 3 parches.
+
+**1. `kiwi-sin-estadisticas-locales`: menos telemetría**
+
+- Las estadísticas de Google ya no salían del teléfono, pero 2 sistemas seguían trabajando adentro sin que nadie los usara. El parche apaga los dos.
+- Los archivos `BrowserMetrics`: Chromium 159 los enciende siempre en Android, aunque el interruptor de fábrica diga lo contrario. Se apagan donde arrancan.
+- La plataforma de segmentación: mira cómo usas el navegador para decidir qué promociones de Google mostrarte.
+- También borra lo que guardaron las versiones anteriores.
+- **No afecta al DevKit.** El panel Rendimiento mide con el protocolo de depuración. Sus pruebas ahora corren con esas estadísticas apagadas, y pasan.
+
+**2. `kiwi-usar-otra-app-para-descargar`: gestor de descargas externo**
+
+Está en Ajustes > Descargas > **Descargar con otra app**, apagado de fábrica. Eliges una app instalada, o que pregunte cada vez. Está adaptado de Bare 2.3.0 (BSD de 3 cláusulas), con su licencia dentro de los archivos. Para cuidar la seguridad y la privacidad:
+
+- Solo pasan archivos `http` y `https` que tú pediste. Una página no puede abrir la otra app por su cuenta.
+- Lo de Incógnito, las extensiones y lo que Chromium marca como inseguro se baja siempre aquí.
+- Las cookies del sitio tienen su propio interruptor, también apagado. Solo van a una app fija, y se apaga al cambiar de app.
+- Si la app falla o ya no está, el archivo se baja aquí.
+
+**3. `kiwi-video-suena-con-pantalla-apagada`: seguir oyendo**
+
+Está en Ajustes > **Video y audio**, apagado de fábrica. Se aplica al volver a abrir el navegador, y la pantalla ofrece hacerlo. Un video que está sonando sigue al bloquear el teléfono, al abrir otra app o al cambiar de pestaña.
+
+- Muchos sitios se pausan solos cuando la página deja de verse. Con el interruptor encendido, la página no se entera.
+- El motor sí lo sabe: la imagen se detiene a los 10 segundos, así que solo se gasta en el sonido.
+- La idea es de Bare y el código es propio. Bare solo lo hace en una lista de sitios escrita en su código. Aquí funciona en cualquier página que esté sonando.
+
+**Cómo se probó**
+
+- Los 16 archivos de C++ que cambian compilan con las órdenes exactas de la compilación. Los 3 módulos de Java también, y pasan las revisiones estrictas de Google sin avisos nuevos.
+- 13 pruebas en un Android 15 simulado, con el código compilado y las pantallas reales: todas pasan. Cubren lo que viene apagado, la lista de apps, las cookies, la app que falla y las 2 pantallas de Ajustes.
+- `scripts/06-probar-version.sh`: todos los parches entran en Chromium 159.0.8154.112.
+- Ensayo de continuar la corrida `51912095574`: sobre su código, `kn-actualizar-arbol.sh` acepta los 3 parches y el resultado es idéntico al de aplicarlos de cero.
+- `pruebas/correr.sh`: 534 pruebas, todas pasan. `shellcheck` sin avisos y los enlaces sin fallas.
+
+**Sin probar:** la compilación completa, una descarga real hacia otra app y el sonido en un teléfono. Tampoco se midió cuánta memoria o batería ahorra apagar las estadísticas.
+
+**Qué falló en el camino**
+
+- Apagar los archivos de estadísticas con su interruptor no servía: en Android el código lo ignora. Hubo que buscar dónde arrancan.
+- Un nombre de Blink chocaba con otro de Chromium en el reproductor, y faltaba una declaración en el gestor de descargas. Los dos salieron al compilar archivo por archivo.
+
+**Qué revisar en el teléfono**
+
+1. Recién instalado: una descarga normal se baja en Kiwi NXT, y un video se pausa al apagar la pantalla.
+2. Enciende **Descargar con otra app**, elige tu gestor y baja un archivo grande.
+3. Repite la descarga en Incógnito: debe bajarse en Kiwi NXT.
+4. Enciende **Seguir sonando con la pantalla apagada**, acepta volver a abrir y pon un video. Bloquea el teléfono 1 minuto y pausa desde la notificación.
+5. Abre el panel Rendimiento del DevKit y mide una página.
+
+**Lo que se aprendió:** un interruptor apagado en el código de Chromium no garantiza que la función esté apagada en Android. Hay que seguirla hasta donde arranca.

@@ -250,7 +250,7 @@ Apagar las opciones de realidad virtual no bastaba. Chromium mete siempre un mó
 | Lista de certificados revocados (CRLSet) dentro del APK | Hoy no la tenemos, porque se quitó el actualizador de componentes de Google. Incluirla en cada versión evita consultar a un servidor |
 | Integridad del flujo de control (CFI), como Vanadium | Es la protección más fuerte que nos falta. Kromite y Titanium no la usan en Android: puede cerrar la app en casos raros y hay que probarla sola |
 | WebGPU apagado, aislamiento por origen y permiso de JavaScript rápido por sitio | Kromite ya los tiene con una licencia compatible. Cambian cómo se ven o cuánta memoria usan algunas páginas |
-| Apagar la plataforma de segmentación | Clasifica el uso dentro del teléfono y aquí ya no sirve. Kromite la quita con un parche grande |
+| Quitar del APK la plataforma de segmentación | Desde INFORME 10.65 ya está apagada. Quitar su código ahorraría espacio, pero Kromite lo hace con un parche grande |
 
 **Se descarta:**
 
@@ -278,6 +278,8 @@ Pedida por Osmin el 25 de diciembre: una interfaz sencilla y ligera, que sirva e
 - **Panel lateral de pestañas:** un solo archivo, `BareVerticalTabsDrawer.java`, de 1850 líneas, repartido en 10 parches. Trae lista o cuadrícula, se abre del lado izquierdo o del derecho y cierra pestañas al deslizarlas. Se adaptó sin su logo ni su ventana de vidrio, y se conectó a nuestros ajustes.
 - **Barra centrada:** no hizo falta. Chromium 159 ya centra el nombre del sitio con la interfaz limpia encendida.
 - **Licencia:** BSD de 3 cláusulas, compatible con GPL-3.0. Su aviso de derechos va dentro del archivo y el crédito está en el parche. Se revisó que no viniera de Titanium ni de Palladium, que son GPL-2.0.
+
+Lo que sigue después de estas 3 etapas está en [PLAN-LIGERO-Y-EXTRAS.md](PLAN-LIGERO-Y-EXTRAS.md).
 
 ## 10. Cierre
 

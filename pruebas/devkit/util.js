@@ -8,10 +8,12 @@ const modulo = (...p) => path.join(__dirname, 'node_modules', ...p);
 let bien = 0; let mal = 0;
 const ok = (c, m) => { if (c) bien++; else mal++; console.log((c ? 'PASA  ' : 'FALLA ') + m); };
 // Las extensiones necesitan el Chromium completo: el "headless shell" de Playwright no las carga.
+// Va sin las estadisticas de uso que Kiwi NXT apaga: asi se ve que el panel Rendimiento no las necesita.
+const SIN_ESTADISTICAS = '--disable-features=PersistentHistograms,SegmentationPlatform';
 const navegador = (extensiones, opciones = {}, banderas = [], perfil = 'perfil') => {
   const ext = [].concat(extensiones).join(',');
   return chromium.launchPersistentContext(path.join(TMP, perfil), { headless: true, executablePath: process.env.CHROMIUM || chromium.executablePath(), ...opciones,
-    args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, ...banderas] });
+    args: ['--headless=new', SIN_ESTADISTICAS, `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, ...banderas] });
 };
 const terminar = (nombre) => { console.log(`== devkit/${nombre}: ${bien} pasan, ${mal} fallan ==`); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(mal || !bien ? 1 : 0); };
 const romper = (e) => { console.error('FALLO', e); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(1); };

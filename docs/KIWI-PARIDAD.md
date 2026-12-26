@@ -11,7 +11,7 @@ Qué tiene el Kiwi original (`kiwibrowser/src.next`, rama `kiwi`, Chromium 105) 
 De las 18 funciones que quedaban por portar: **10 se añaden** (🔧 2027), **3 quedan para más adelante** y **5 se descartan** (⛔). Una de esas 5, instalar desde las tiendas, se retomó el 23 de diciembre con una extensión propia (INFORME 10.46). Las 10 ya tienen su parche o ya venían en Chromium 158 o en la base (22 dic 2026, INFORME 10.41): se compilaron y se probaron en un Galaxy S10 el 23 de diciembre, y de ahí salieron las correcciones de INFORME 10.46. Falta el Note 9.
 
 - **Añadir (10):** mostrar extensiones primero · iconos propios del menú · modo noche directo en el menú · modo noche en grises/contraste · deslizar en los bordes para atrás/adelante · barra siempre visible · no borrar lo escrito en la barra · borrar datos desde el menú · cerrar todas las pestañas al salir · selector de pestañas clásico en lista (opcional, cuadrícula de Chromium por defecto). En el DevKit, además: modo oscuro propio e interfaz formal con tamaño por dispositivo.
-- **Más adelante (3):** botón "mano" para alcanzar arriba · gestor de descargas externo (ADM) · aceptar avisos de cookies solo.
+- **Más adelante (3):** botón "mano" para alcanzar arriba · aceptar avisos de cookies solo · gestor de descargas externo (ADM), que ya está hecho desde el 26 de diciembre (INFORME 10.65).
 - **Descartadas (4):** deslizar arriba para ver pestañas · reacomodar texto al zoom · preferir apps nativas · cerrar el navegador al cerrar la última pestaña.
 
 ## 1. Extensiones (el corazón de Kiwi)
@@ -99,7 +99,7 @@ De las 18 funciones que quedaban por portar: **10 se añaden** (🔧 2027), **3 
 | Cerrar todas las pestañas al salir | ✅ por probar en el Note 9 | La base ya lo trae (de Cromite) en Ajustes > Privacidad y seguridad. `kiwi-cerrar-pestanas-al-salir` corrige que también borrara las pestañas al cambiar de tema, y pone los textos en español |
 | Cerrar el navegador al cerrar la última pestaña | ⛔ descartada | Descartada para 2027: preferencia menor. Kiwi |
 | Preferir apps nativas (Maps, YouTube...) | ⛔ descartada | Descartada para 2027. Kiwi: `open_in_external_app` |
-| Gestor de descargas externo (ADM) | 🔧 Más adelante | Sin año fijo (uso de nicho). Kiwi: `enable_external_download_manager` |
+| Gestor de descargas externo (ADM) | ✅ por probar en teléfonos | Ajustes > Descargas > "Descargar con otra app" (`kiwi-usar-otra-app-para-descargar`). Apagado por defecto. Kiwi: `enable_external_download_manager` |
 | Traducir | ❓ | ungoogled-chromium lo maneja con un interruptor; confirmar si funciona |
 
 ## 6. No se porta
